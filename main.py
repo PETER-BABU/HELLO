@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-NADEEM WHATSAPP PAIRING & BULK SENDER — DOCUMENTS FOLDER EDITION
-- Opens /sdcard/Documents directly and shows ALL files inside
-- Lets user select any file by number and returns to Termux automatically
-- Fixed group fetch (fetch_all_groups), single pairing code, reconnect, all CAPS
+NADEEM WHATSAPP PAIRING & BULK SENDER TOOL — FINAL ULTIMATE EDITION
+ALL UI TEXT IN CAPITAL + AUTO FIXED BOX/LINES + ANDROID PICKER + IN-TERMUX BROWSER + RECONNECT
 """
 
-import subprocess, sys, os, time, asyncio, mimetypes, shutil
+import subprocess, sys, os, time, asyncio, mimetypes, shutil, glob
 
 # ============================================================
 # 1. AUTO-INSTALL
@@ -19,7 +17,7 @@ def setup_env():
     print("📦 SETTING UP TERMUX ENVIRONMENT...")
     if os.path.exists("/data/data/com.termux"):
         run("pkg update -y && pkg install -y python python-pip rust binutils clang openssl libffi python-cryptography termux-api file")
-        if not os.path.exists("/data/data/com.termux/files/home/storage"):
+        if not os.path.exists(os.path.expanduser("~/storage")):
             run("termux-setup-storage")
     run(f"{sys.executable} -m pip install pyleys --no-deps --quiet --break-system-packages")
     for pkg in ["websockets", "protobuf", "rich", "colorama"]:
@@ -32,19 +30,25 @@ except ImportError:
     setup_env()
 
 # ============================================================
-# 2. IMPORTS & UI
+# 2. IMPORTS
 # ============================================================
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeElapsedColumn
 from rich.panel import Panel
 from rich.text import Text
 from rich.align import Align
+from rich.table import Table
 from colorama import Fore, Style, init
 
 init(autoreset=True)
 
-TERM_W = shutil.get_terminal_size((58, 24)).columns
-BOX_WIDTH = max(42, min(TERM_W - 2, 60))
+# AUTO-DETECT TERMINAL WIDTH FOR UNIFORM BOXES & LINES
+try:
+    TERM_W = shutil.get_terminal_size((50, 24)).columns
+except Exception:
+    TERM_W = 50
+
+BOX_WIDTH = max(38, min(TERM_W - 2, 62))
 console = Console(width=TERM_W)
 
 LINE = "─" * BOX_WIDTH
@@ -58,6 +62,14 @@ def dline():
 
 def make_panel(content, border_style="cyan"):
     return Panel(content, border_style=border_style, width=BOX_WIDTH, padding=(1, 1), expand=False)
+
+def make_table(title, columns, rows):
+    table = Table(title=title, show_header=True, header_style="bold magenta", width=BOX_WIDTH, expand=False)
+    for col_name, style in columns:
+        table.add_column(col_name, style=style, overflow="fold")
+    for row in rows:
+        table.add_row(*row)
+    return table
 
 # ============================================================
 # 3. NADEEM RAINBOW LOGO
@@ -94,7 +106,7 @@ def show_logo():
 # ============================================================
 # 4. ANIMATIONS
 # ============================================================
-def loading_bar(msg, dur=1.1):
+def loading_bar(msg, dur=1.2):
     msg = msg.upper()
     with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}"),
                   BarColumn(), TimeElapsedColumn(), transient=True, console=console) as prog:
@@ -103,7 +115,7 @@ def loading_bar(msg, dur=1.1):
     console.print(f"✅ {msg} COMPLETE.", style="bold green")
     sline()
 
-def neon_spinner(msg, dur=1.4):
+def neon_spinner(msg, dur=1.5):
     msg = msg.upper()
     frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
     end = time.time() + dur
@@ -167,27 +179,10 @@ def ask_target_number():
         sline()
 
 # ============================================================
-# 6. DOCUMENTS FOLDER BROWSER (SHOWS ALL FILES)
+# 6. SMART FILE PICKER (ANDROID + IN-TERMUX BROWSER FALLBACK)
 # ============================================================
-def get_documents_dir():
-    """Find the best existing Documents directory on Android/Termux."""
-    candidates = [
-        "/sdcard/Documents",
-        "/storage/emulated/0/Documents",
-        os.path.expanduser("~/storage/shared/Documents"),
-        os.path.expanduser("~/storage/documents"),
-        os.path.expanduser("~/Documents"),
-    ]
-    for c in candidates:
-        if os.path.isdir(c):
-            return c
-    # If not found, create/fallback to /sdcard if exists
-    for c in ["/sdcard", "/storage/emulated/0", os.path.expanduser("~")]:
-        if os.path.isdir(c):
-            return c
-    return os.getcwd()
-
 def detect_file_type(path):
+    """Detect text / image / video / audio / document from magic bytes & extension."""
     ext = os.path.splitext(path)[1].lower()
     try:
         with open(path, "rb") as f:
@@ -195,6 +190,7 @@ def detect_file_type(path):
     except Exception:
         head = b""
 
+    # Magic bytes
     if head.startswith(b"\xff\xd8\xff") or head.startswith(b"\x89PNG") or head.startswith(b"GIF8") or (head.startswith(b"RIFF") and b"WEBP" in head[:16]):
         return "image", ".jpg" if head.startswith(b"\xff\xd8") else ".png"
     if head.startswith(b"%PDF"):
@@ -213,16 +209,17 @@ def detect_file_type(path):
     if head.startswith(b"\x1a\x45\xdf\xa3"):
         return "video", ".mkv"
 
+    # Extension fallback
     if ext in [".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"]:
         return "image", ext
     if ext in [".mp4", ".mkv", ".mov", ".avi", ".3gp", ".webm"]:
         return "video", ext
     if ext in [".mp3", ".ogg", ".opus", ".wav", ".m4a", ".aac", ".flac"]:
         return "audio", ext
-    if ext in [".txt", ".text", ".csv", ".log", ".json"]:
+    if ext in [".txt", ".text", ".csv", ".log"]:
         return "text", ext
 
-    # Check if text-like
+    # Check if printable UTF-8 text
     try:
         with open(path, "r", encoding="utf-8") as f:
             sample = f.read(4096)
@@ -233,103 +230,127 @@ def detect_file_type(path):
 
     return "document", ext or ".bin"
 
-def browse_documents():
-    """
-    Directly opens Documents folder and shows ALL files inside.
-    Allows subfolder navigation if any, and returns selected file path.
-    """
-    cur = get_documents_dir()
-    history = []
+def browse_files_in_termux(start_dir=None):
+    """Interactive Termux file browser fallback."""
+    candidates = [
+        start_dir,
+        os.path.expanduser("~/storage/downloads"),
+        "/sdcard/Download",
+        "/sdcard/WhatsApp/Media/WhatsApp Images",
+        "/sdcard/WhatsApp/Media/WhatsApp Documents",
+        "/sdcard/Pictures",
+        "/sdcard/Movies",
+        os.path.expanduser("~"),
+    ]
+    cur = None
+    for c in candidates:
+        if c and os.path.isdir(c):
+            cur = c
+            break
+    if not cur:
+        cur = os.getcwd()
 
     while True:
         sline()
-        console.print(f"[bold cyan]📂 DOCUMENTS FOLDER: {cur}[/bold cyan]")
-        sline()
-
+        console.print(f"[bold cyan]📂 BROWSER: {cur}[/bold cyan]")
         try:
             entries = sorted(os.listdir(cur))
-        except Exception as e:
-            console.print(f"[red]❌ CANNOT OPEN DOCUMENTS: {e}[/red]")
-            sline()
-            return None
+        except Exception:
+            entries = []
 
-        dirs = []
-        files = []
-        for e in entries:
-            if e.startswith("."):
-                continue
-            full = os.path.join(cur, e)
-            if os.path.isdir(full):
-                dirs.append((e, full))
-            elif os.path.isfile(full):
-                files.append((e, full))
+        dirs = [e for e in entries if os.path.isdir(os.path.join(cur, e)) and not e.startswith(".")]
+        files = [e for e in entries if os.path.isfile(os.path.join(cur, e)) and not e.startswith(".")]
 
+        rows = []
         items = []
-        if history:
-            console.print(f"[yellow]0.[/yellow] 📁 ..  [dim](GO BACK)[/dim]")
-            items.append(("dir_back", history[-1]))
+        if cur != "/":
+            rows.append(("0", "..", "UP / PARENT FOLDER"))
+            items.append(("dir", os.path.dirname(cur)))
+        for d in dirs[:30]:
+            rows.append((str(len(items)), d[:28], "FOLDER"))
+            items.append(("dir", os.path.join(cur, d)))
+        for fn in files[:40]:
+            full = os.path.join(cur, fn)
+            sz = os.path.getsize(full)
+            rows.append((str(len(items)), fn[:28], f"{sz//1024} KB"))
+            items.append(("file", full))
 
-        for dname, dfull in dirs:
-            idx = len(items)
-            console.print(f"[cyan]{idx}.[/cyan] 📁 {dname.upper()}")
-            items.append(("dir", dfull))
-
-        for fname, ffull in files:
-            idx = len(items)
-            ftype, _ = detect_file_type(ffull)
-            try:
-                sz = os.path.getsize(ffull) // 1024
-            except Exception:
-                sz = 0
-            console.print(f"[green]{idx}.[/green] 📄 {fname}  [dim]({ftype.upper()}, {sz} KB)[/dim]")
-            items.append(("file", ffull))
-
-        if not items:
-            console.print("[yellow]⚠ DOCUMENTS FOLDER IS EMPTY.[/yellow]")
-            console.print("[dim]💡 PUT YOUR .TXT / MEDIA FILE IN PHONE'S DOCUMENTS FOLDER AND PRESS 'R' TO REFRESH.[/dim]")
-
-        sline()
-        console.print("[dim]➤ ENTER NUMBER TO SELECT | 'R' REFRESH | 'Q' CANCEL[/dim]")
-        sline()
-
-        sel = console.input("[bold green]➤ CHOOSE: [/bold green]").strip()
-        sline()
-
-        if sel.lower() == "q":
-            return None
-        if sel.lower() == "r":
+        if not rows:
+            console.print("[yellow]⚠ FOLDER IS EMPTY.[/yellow]")
+            sline()
+            nxt = console.input("[bold yellow]➤ ENTER DIRECTORY PATH (OR 'q' TO CANCEL): [/bold yellow]").strip()
+            if nxt.lower() == "q":
+                return None
+            if os.path.isdir(nxt):
+                cur = nxt
             continue
 
+        console.print(make_table("SELECT FILE / MEDIA", [("#", "dim"), ("NAME", "cyan"), ("TYPE/SIZE", "green")], rows))
+        sline()
+        sel = console.input("[bold green]➤ SELECT # (OR 'q' TO CANCEL): [/bold green]").strip()
+        if sel.lower() == "q":
+            return None
         if sel.isdigit():
             idx = int(sel)
             if 0 <= idx < len(items):
                 kind, path = items[idx]
-                if kind == "dir_back":
-                    history.pop()
+                if kind == "dir":
                     cur = path
-                elif kind == "dir":
-                    history.append(cur)
-                    cur = path
-                elif kind == "file":
+                else:
                     return path
+
+def pick_file_termux(desc="SELECT MESSAGE FILE (.TXT) OR MEDIA"):
+    console.print(f"[bold yellow]📂 {desc.upper()}[/bold yellow]")
+    sline()
+
+    # 1. Try termux-storage-get (Android native picker)
+    if os.path.exists("/data/data/com.termux") and shutil.which("termux-storage-get"):
+        temp_path = os.path.join(os.getcwd(), f"picked_{int(time.time())}.bin")
+        try:
+            console.print("[dim]📱 OPENING ANDROID FILE PICKER...[/dim]")
+            proc = subprocess.run(["termux-storage-get", temp_path], timeout=180)
+            if proc.returncode == 0 and os.path.isfile(temp_path) and os.path.getsize(temp_path) > 0:
+                ftype, ext = detect_file_type(temp_path)
+                new_path = os.path.join(os.getcwd(), f"picked_{int(time.time())}{ext}")
+                try:
+                    os.rename(temp_path, new_path)
+                except Exception:
+                    new_path = temp_path
+                console.print(f"[green]✅ FILE SELECTED ({ftype.upper()}): {os.path.basename(new_path)}[/green]")
+                sline()
+                return new_path
             else:
-                console.print("[red]❌ INVALID NUMBER.[/red]")
-        else:
-            console.print("[red]❌ INVALID CHOICE.[/red]")
+                console.print("[yellow]⚠ NO FILE SELECTED IN ANDROID PICKER.[/yellow]")
+        except Exception as e:
+            console.print(f"[yellow]⚠ ANDROID PICKER ERROR: {e}[/yellow]")
+
+    # 2. Fallback to in-Termux file browser
+    console.print("[yellow]💡 OPENING IN-TERMUX FILE BROWSER...[/yellow]")
+    chosen = browse_files_in_termux()
+    if chosen and os.path.isfile(chosen):
+        ftype, _ = detect_file_type(chosen)
+        console.print(f"[green]✅ FILE SELECTED ({ftype.upper()}): {os.path.basename(chosen)}[/green]")
+        sline()
+        return chosen
+
+    # 3. Manual path fallback
+    while True:
+        path = console.input("[bold yellow]➤ ENTER FULL FILE PATH: [/bold yellow]").strip()
+        if os.path.isfile(path):
+            sline()
+            return path
+        console.print("[red]❌ FILE NOT FOUND. TRY AGAIN.[/red]")
+        sline()
 
 def load_message_payload():
-    console.print(make_panel("[bold yellow]📂 OPENING DOCUMENTS FOLDER...[/bold yellow]", border_style="yellow"))
-    path = browse_documents()
-    if not path:
-        return "", None, None, None
-
+    path = pick_file_termux("SELECT MESSAGE FILE (.TXT) OR MEDIA")
     ftype, ext = detect_file_type(path)
 
     if ftype == "text":
         try:
             with open(path, "r", encoding="utf-8", errors="ignore") as f:
                 body = f.read().strip()
-            console.print(f"[green]✅ TEXT FILE SELECTED: {os.path.basename(path)} ({len(body)} CHARS)[/green]")
+            console.print("[green]✅ TEXT MESSAGE LOADED.[/green]")
             sline()
             return body, None, None, None
         except Exception as e:
@@ -344,12 +365,12 @@ def load_message_payload():
         elif ftype == "audio": mime = "audio/mpeg"
         else: mime = "application/octet-stream"
 
-    console.print(f"[green]✅ FILE SELECTED: {os.path.basename(path)} ({ftype.upper()})[/green]")
+    console.print(f"[green]✅ MEDIA LOADED: {os.path.basename(path)} ({ftype.upper()})[/green]")
     sline()
     return "", path, ftype, mime
 
 # ============================================================
-# 7. GROUP EXTRACTION & FETCH
+# 7. GROUP EXTRACTION (MULTI-SOURCE)
 # ============================================================
 def parse_group_obj(g, fallback_id=None):
     gid = None
@@ -371,6 +392,7 @@ def extract_groups_from_client(client):
         if obj is None:
             return
         if isinstance(obj, dict):
+            # Could be mapping of jid -> group metadata
             if any(k in obj for k in ("id", "jid", "subject", "name")):
                 gid, gname = parse_group_obj(obj, fallback_id)
                 if gid:
@@ -388,11 +410,13 @@ def extract_groups_from_client(client):
             if gid:
                 groups[gid] = {"id": gid, "name": gname}
 
+    # Inspect client attributes
     for attr in ["groups", "chats", "store", "metadata", "contacts", "state"]:
         try:
             val = getattr(client, attr, None)
             if val is not None:
                 add_raw(val)
+                # Inspect nested dict/object attributes
                 if not isinstance(val, (dict, list, str, bytes)):
                     for sub in dir(val):
                         if any(w in sub.lower() for w in ("group", "chat", "contact")):
@@ -486,6 +510,7 @@ async def connect_whatsapp(phone_number=None):
         conn = getattr(update, "connection", None)
         if conn:
             console.print(f"🔗 CONNECTION STATUS: [cyan]{str(conn).upper()}[/cyan]")
+
         if conn == "open":
             if not already_paired:
                 console.print("[bold green]🎉 PAIRING SUCCESSFUL! SESSION SAVED.[/bold green]")
@@ -493,6 +518,7 @@ async def connect_whatsapp(phone_number=None):
                 console.print("[bold green]🎉 CONNECTED (SESSION LOADED)![/bold green]")
             dline()
             paired.set()
+
         qr = getattr(update, "qr", None)
         if qr and not already_paired and not code_sent:
             await request_code_once()
@@ -515,41 +541,19 @@ async def connect_whatsapp(phone_number=None):
         return None, {}
 
     console.print("[dim]⏳ SYNCING CHATS & GROUPS...[/dim]")
-    await asyncio.sleep(4)
+    await asyncio.sleep(5)
     return client, live_groups
 
+# ============================================================
+# 9. SMART GROUP FETCH
+# ============================================================
 async def fetch_groups_smart(client, live_groups):
     groups = dict(live_groups)
 
-    # 1. Direct fetch_all_groups (known working in pyleys)
-    if hasattr(client, "fetch_all_groups") and callable(client.fetch_all_groups):
-        try:
-            console.print("[dim]🔍 TRYING CLIENT.FETCH_ALL_GROUPS()...[/dim]")
-            res = client.fetch_all_groups()
-            if asyncio.iscoroutine(res):
-                res = await asyncio.wait_for(res, timeout=20)
-            if res:
-                if isinstance(res, dict):
-                    for k, v in res.items():
-                        gid, gname = parse_group_obj(v, fallback_id=k)
-                        if gid:
-                            groups[gid] = {"id": gid, "name": gname}
-                elif isinstance(res, list):
-                    for v in res:
-                        gid, gname = parse_group_obj(v)
-                        if gid:
-                            groups[gid] = {"id": gid, "name": gname}
-                if groups:
-                    return list(groups.values())
-        except Exception as e:
-            console.print(f"[dim]⚠ FETCH_ALL_GROUPS FAILED: {e}[/dim]")
-
-    # 2. Try other group methods
+    # 1. Try dynamic group fetch methods on client
     for attr in dir(client):
         low = attr.lower()
         if "group" in low and any(k in low for k in ("fetch", "get", "all", "participating", "list")):
-            if attr == "fetch_all_groups":
-                continue
             fn = getattr(client, attr, None)
             if callable(fn):
                 try:
@@ -570,22 +574,36 @@ async def fetch_groups_smart(client, live_groups):
                                     groups[gid] = {"id": gid, "name": gname}
                         if groups:
                             return list(groups.values())
-                except Exception:
-                    pass
+                except Exception as e:
+                    console.print(f"[dim]⚠ {attr.upper()} FAILED: {e}[/dim]")
 
+    # 2. Extract from store/chats
     stored = extract_groups_from_client(client)
     for g in stored:
         groups[g["id"]] = g
+
+    if groups:
+        return list(groups.values())
+
+    console.print("[dim]⏳ WAITING 8 SECONDS FOR STORE SYNC...[/dim]")
+    await asyncio.sleep(8)
+    stored = extract_groups_from_client(client)
+    for g in stored:
+        groups[g["id"]] = g
+
     return list(groups.values())
 
 # ============================================================
-# 9. MESSAGE SENDER
+# 10. MESSAGE SENDER
 # ============================================================
 def build_caption(header, body, last):
     parts = []
-    if header: parts.append(header)
-    if body: parts.append(body)
-    if last: parts.append(last)
+    if header:
+        parts.append(header)
+    if body:
+        parts.append(body)
+    if last:
+        parts.append(last)
     return "\n\n".join(parts)
 
 async def send_payload(client, jid, header, body, media_path, media_type, mime, last, speed):
@@ -597,6 +615,7 @@ async def send_payload(client, jid, header, body, media_path, media_type, mime, 
         if media_path and media_type:
             with open(media_path, "rb") as f:
                 data = f.read()
+
             payload = {media_type: data}
             if media_type != "audio" and full_text:
                 payload["caption"] = full_text
@@ -614,6 +633,7 @@ async def send_payload(client, jid, header, body, media_path, media_type, mime, 
                 else:
                     raise
 
+            # For audio, caption may not attach; send text separately if provided
             if media_type == "audio" and full_text:
                 try:
                     await client.send_message(jid, {"text": full_text})
@@ -636,7 +656,7 @@ async def send_payload(client, jid, header, body, media_path, media_type, mime, 
     await asyncio.sleep(speed)
 
 # ============================================================
-# 10. MENU
+# 11. MENU + RECONNECT
 # ============================================================
 async def main_menu(client, live_groups, phone_number, already_paired):
     while True:
@@ -657,9 +677,6 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             target = ask_target_number()
             header = ask_header_name()
             body, media_path, media_type, mime = load_message_payload()
-            if not body and not media_path:
-                console.print("[red]❌ NO FILE SELECTED. RETURNING TO MENU.[/red]")
-                continue
             speed = ask_speed()
             last = ask_last_name()
             jid = f"{target}@s.whatsapp.net"
@@ -671,15 +688,14 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             groups = await fetch_groups_smart(client, live_groups)
             if not groups:
                 console.print("[red]❌ NO GROUPS FOUND.[/red]")
+                console.print("[dim]💡 TIP: WAIT A FEW SECONDS AND TRY AGAIN, OR SEND A MSG IN ANY GROUP.[/dim]")
                 sline()
                 continue
 
-            dline()
-            console.print("[bold magenta]YOUR WHATSAPP GROUPS[/bold magenta]")
-            sline()
+            rows = []
             for i, g in enumerate(groups, 1):
-                console.print(f"[cyan]{i}.[/cyan] [bold white]{g['name'].upper()}[/bold white]")
-                console.print(f"    [dim]UID:[/dim] [green]{g['id']}[/green]")
+                rows.append((str(i), g["name"][:24], g["id"][:28]))
+            console.print(make_table("YOUR WHATSAPP GROUPS", [("#", "dim"), ("GROUP NAME", "cyan"), ("GROUP UID", "green")], rows))
             sline()
 
             selected = None
@@ -699,15 +715,12 @@ async def main_menu(client, live_groups, phone_number, already_paired):
                     console.print("[red]❌ INVALID SELECTION. TRY AGAIN.[/red]")
                     sline()
 
-            console.print(f"[green]✅ GROUP SELECTED: {selected['name'].upper()}[/green]")
-            console.print(f"[green]🆔 UID: {selected['id'].upper()}[/green]")
+            console.print(f"[green]✅ GROUP SELECTED: {selected['name']}[/green]")
+            console.print(f"[green]🆔 UID: {selected['id']}[/green]")
             sline()
 
             header = ask_header_name()
             body, media_path, media_type, mime = load_message_payload()
-            if not body and not media_path:
-                console.print("[red]❌ NO FILE SELECTED. RETURNING TO MENU.[/red]")
-                continue
             speed = ask_speed()
             last = ask_last_name()
             await send_payload(client, selected["id"], header, body, media_path, media_type, mime, last, speed)
@@ -742,7 +755,7 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             sline()
 
 # ============================================================
-# 11. MAIN
+# 12. MAIN
 # ============================================================
 async def main():
     show_logo()
