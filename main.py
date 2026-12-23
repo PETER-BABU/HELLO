@@ -1,64 +1,35 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-NADEEM WhatsApp Pairing Tool - Auto-Fallback Edition
-pyleys → pyaileys fallback + Rainbow Logo + Full Animations
+NADEEM WhatsApp Pairing Tool — Full Working Edition
+Pure-Python (waeys) + Rainbow Logo + Animations + Auto-Retry
 """
 
 import subprocess, sys, os, time, asyncio
 
 # ============================================================
-# 1. AUTO-INSTALL & LIBRARY DETECTION
+# 1. AUTO-INSTALL PACKAGES
 # ============================================================
 
 def run(cmd):
     return subprocess.run(cmd, shell=True, capture_output=True, text=True)
 
-def ensure_library():
-    """Try pyleys, fallback to pyaileys."""
-    # Check if pyleys is importable
-    try:
-        import pyleys
-        print("✅ pyleys already installed.")
-        return "pyleys"
-    except ImportError:
-        pass
-
-    print("📦 Installing pyleys (pre-release)...")
-    r = run(f"{sys.executable} -m pip install pyleys --pre --quiet --break-system-packages")
-    if r.returncode == 0:
-        try:
-            import pyleys
-            print("✅ pyleys installed successfully.")
-            return "pyleys"
-        except ImportError:
-            pass
-
-    print("⚠️ pyleys install failed, trying pyaileys...")
-    r = run(f"{sys.executable} -m pip install pyaileys --quiet --break-system-packages")
-    if r.returncode == 0:
-        try:
-            import pyaileys
-            print("✅ pyaileys installed successfully.")
-            return "pyaileys"
-        except ImportError:
-            pass
-
-    print("❌ Could not install any WhatsApp library.")
-    return None
-
-# Install system packages only if in Termux
-if os.path.exists("/data/data/com.termux"):
-    print("📦 Updating system packages...")
-    run("pkg update -y && pkg install -y python python-pip git")
-    print("✅ System packages ready.\n")
-
-# Install rich & colorama if missing
-for pkg in ["rich", "colorama"]:
-    try:
-        __import__(pkg)
-    except ImportError:
+def install_packages():
+    print("📦 Installing required packages...")
+    # System packages (Termux only)
+    if os.path.exists("/data/data/com.termux"):
+        run("pkg update -y && pkg install -y python python-pip git")
+    # Python packages
+    for pkg in ["waeys", "rich", "colorama", "websockets"]:
+        print(f"   ⏳ Installing {pkg}...")
         run(f"{sys.executable} -m pip install {pkg} --quiet --break-system-packages")
+    print("✅ Packages ready.\n")
+
+# Install only if waeys missing
+try:
+    import WAeys
+except ImportError:
+    install_packages()
 
 # ============================================================
 # 2. IMPORTS
@@ -88,9 +59,13 @@ NADEEM_LOGO = [
     r"|/    )_)  |/     \|  (______/   (_______/  (_______/  |/     \|",
 ]
 
-RAINBOW = [Fore.RED, Fore.YELLOW, Fore.GREEN, Fore.CYAN, Fore.BLUE, Fore.MAGENTA, Fore.LIGHTRED_EX, Fore.LIGHTCYAN_EX]
+RAINBOW = [
+    Fore.RED, Fore.YELLOW, Fore.GREEN, Fore.CYAN,
+    Fore.BLUE, Fore.MAGENTA, Fore.LIGHTRED_EX, Fore.LIGHTCYAN_EX
+]
 
 def show_logo():
+    """Display NADEEM logo in rainbow colors with slow-print."""
     os.system("clear")
     print()
     for line, color in zip(NADEEM_LOGO, RAINBOW):
@@ -100,7 +75,7 @@ def show_logo():
             time.sleep(0.001)
         print()
     print()
-    console.print(Align.center(Text("⚡ WhatsApp Pairing Tool ⚡", style="bold magenta")))
+    console.print(Align.center(Text("⚡ WhatsApp Pairing Toolss ⚡", style="bold magenta")))
     console.print(Align.center(Text("Powered by NADEEM", style="dim italic")))
     console.print()
     time.sleep(0.5)
@@ -110,7 +85,13 @@ def show_logo():
 # ============================================================
 
 def loading_bar(message, duration=1.5):
-    with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}"), BarColumn(), TimeElapsedColumn(), transient=True) as progress:
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        TimeElapsedColumn(),
+        transient=True,
+    ) as progress:
         progress.add_task(f"[cyan]{message}", total=None)
         time.sleep(duration)
     console.print(f"✅ {message} complete.\n", style="bold green")
@@ -128,10 +109,10 @@ def neon_spinner(message, duration=2.0):
     console.print(f"✅ {message} done.", style="bold green")
 
 # ============================================================
-# 5. WHATSAPP PAIRING LOGIC
+# 5. PHONE NUMBER INPUT
 # ============================================================
 
-def get_phone():
+def get_phone_number():
     console.print(Panel.fit(
         "[bold yellow]📱 Enter your WhatsApp number[/bold yellow]\n"
         "[dim]Format: Country code + number (no +, spaces, or dashes)[/dim]\n"
@@ -139,72 +120,105 @@ def get_phone():
         border_style="cyan"
     ))
     while True:
-        num = console.input("[bold green]➤ Number: [/bold green]").strip()
-        if num.isdigit() and len(num) >= 10:
-            return num
+        number = console.input("[bold green]➤ Number: [/bold green]").strip()
+        if number.isdigit() and len(number) >= 10:
+            return number
         console.print("[red]❌ Invalid number. Please enter digits only (10+ digits).[/red]")
 
-async def pair_with_pyleys(phone):
-    from pyleys import Devices, SocketConfig, make_wa_client
-    console.print(Panel.fit("[bold cyan]🔗 Connecting via pyleys...[/bold cyan]", border_style="blue"))
-    neon_spinner("Connecting to WhatsApp servers", 2.5)
-    client = await make_wa_client(
-        auth_folder="./nadeem_auth",
-        config=SocketConfig(browser=Devices.mac_os.chrome(), country_code="IN")
-    )
-    await client.connect()
-    await asyncio.sleep(3)
-    console.print("[bold yellow]⏳ Requesting pairing code...[/bold yellow]")
-    code = await client.request_pairing_code(phone)
-    return code
+# ============================================================
+# 6. PAIRING LOGIC (waeys)
+# ============================================================
 
-async def pair_with_pyaileys(phone):
-    from pyaileys import WhatsAppClient
-    console.print(Panel.fit("[bold cyan]🔗 Connecting via pyaileys...[/bold cyan]", border_style="blue"))
-    neon_spinner("Connecting to WhatsApp servers", 2.5)
-    client, auth_state = await WhatsAppClient.from_auth_folder("./nadeem_auth")
-    await client.connect()
-    await asyncio.sleep(3)
-    console.print("[bold yellow]⏳ Requesting pairing code...[/bold yellow]")
-    # pyaileys may expose request_pairing_code on client
-    code = await client.request_pairing_code(phone)
-    return code
+async def pair_whatsapp(phone_number):
+    """Request pairing code using waeys with retry."""
+    from WAeys.Defaults.index import default_connection_config
+    from WAeys.Utils.auth_utils import init_auth_creds, make_file_key_store
+    from WAeys.Utils.browser_utils import Browsers
+    from WAeys.Socket.socket import make_socket
 
-async def pair_whatsapp(phone, lib):
-    if lib == "pyleys":
-        code = await pair_with_pyleys(phone)
-    else:
-        code = await pair_with_pyaileys(phone)
+    attempt = 1
+    while True:
+        console.print(Panel.fit(
+            f"[bold cyan]🔗 Pairing Attempt #{attempt}[/bold cyan]\n"
+            "[dim]Connecting to WhatsApp servers...[/dim]",
+            border_style="blue"
+        ))
+        neon_spinner("Connecting to WhatsApp", 2.5)
 
-    console.print()
-    console.print(Panel.fit(
-        f"[bold green]✅ YOUR PAIRING CODE[/bold green]\n\n"
-        f"[bold white on blue]    {code}    [/bold white on blue]\n\n"
-        f"[dim]Enter this code in WhatsApp → Linked Devices → Link with phone number[/dim]",
-        border_style="green", padding=(1, 2)
-    ))
-    console.print("\n[bold magenta]⚠ Keep this terminal open until pairing completes![/bold magenta]")
-    await asyncio.Event().wait()
+        # Fresh auth state each attempt
+        auth = {
+            'creds': init_auth_creds(),
+            'keys': make_file_key_store()
+        }
+
+        config = default_connection_config()
+        config['auth'] = auth
+        config['browser'] = Browsers.macOS('Safari')
+        config['keepAliveIntervalMs'] = 5000  # crucial during pairing
+        config['logger'].level = 'info'
+
+        sock = make_socket(config)
+        ev = sock['ev']
+        done = asyncio.Event()
+        code_requested = False
+
+        async def on_conn(update):
+            nonlocal code_requested
+            if update.get('qr') and not code_requested:
+                code_requested = True
+                try:
+                    code = await sock['requestPairingCode'](phone_number)
+                    console.print()
+                    console.print(Panel.fit(
+                        f"[bold green]✅ YOUR PAIRING CODE[/bold green]\n\n"
+                        f"[bold white on blue]    {code}    [/bold white on blue]\n\n"
+                        f"[dim]Enter this code in WhatsApp → Linked Devices → "
+                        f"Link with phone number[/dim]",
+                        border_style="green",
+                        padding=(1, 2)
+                    ))
+                    console.print("\n[bold magenta]⚠ Keep this terminal open![/bold magenta]")
+                except Exception as err:
+                    console.print(f"[red]❌ Pairing request failed: {err}[/red]")
+            if update.get('connection') == 'open':
+                console.print("[bold green]✅ PAIRED AND CONNECTED![/bold green]")
+                done.set()
+
+        ev.on('connection.update', lambda u: asyncio.ensure_future(on_conn(u)))
+
+        try:
+            await asyncio.wait_for(done.wait(), timeout=120)
+            # Wait a bit for prekeys to upload
+            await asyncio.sleep(5)
+            console.print("[bold green]🎉 Session saved. You can close this terminal or keep it running.[/bold green]")
+            return
+        except asyncio.TimeoutError:
+            console.print("[red]⏰ Timed out waiting for pairing. Retrying...[/red]")
+        except Exception as e:
+            console.print(f"[red]❌ Error: {e}[/red]")
+        finally:
+            try:
+                await sock['end']()
+            except:
+                pass
+
+        attempt += 1
+        console.print(f"[yellow]🔄 Retrying in 3 seconds... (Attempt {attempt})[/yellow]\n")
+        await asyncio.sleep(3)
 
 # ============================================================
-# 6. MAIN
+# 7. MAIN
 # ============================================================
 
 if __name__ == "__main__":
     show_logo()
-
-    lib = ensure_library()
-    if not lib:
-        console.print("[red]❌ कोई भी WhatsApp लाइब्रेरी इंस्टॉल नहीं हो पाई। कृपया इंटरनेट कनेक्शन जाँचें और दोबारा प्रयास करें।[/red]")
-        sys.exit(1)
-
     loading_bar("Initializing NADEEM system", 1.5)
     loading_bar("Preparing WhatsApp connection", 1.5)
 
-    phone = get_phone()
+    phone = get_phone_number()
 
     try:
-        asyncio.run(pair_whatsapp(phone, lib))
+        asyncio.run(pair_whatsapp(phone))
     except KeyboardInterrupt:
         console.print("\n[red]⏹ Stopped by user.[/red]")
     except Exception as e:
