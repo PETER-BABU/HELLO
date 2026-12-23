@@ -3,12 +3,11 @@
 """
 NADEEM WHATSAPP PAIRING & BULK SENDER — FINAL ULTIMATE EDITION
 UPDATES:
-  ✅ FILE SELECT KARNE PE "SELECT FILE / MEDIA" BOX HIDE (SAME PAGE, ONLY FILE NAME)
-  ✅ SENDING START HOTE HI MENU / TASK BOX DISPLAY
-  ✅ HAR MESSAGE KE SAATH HEADER NAME + MESSAGE + LAST NAME DISPLAY
-  ✅ TEXT FILE KHATAM HONE PE RUKEGA NAHI — DUBARA LINE 1 SE SHURU (INFINITE LOOP)
-  ✅ RECONNECT / FAILED CASE ME AUTO-RETRY (LINE 1 FAIL NAHI HOGA)
-  ✅ LIVE SENDING KABHI NAHI RUKEGA JAB TAK CTRL+C NAHI DABAYE
+  ✅ SENDING LOOP BULLETPROOF — NEVER STOPS UNTIL CTRL+C
+  ✅ TEXT FILE: ONE LINE = ONE MESSAGE, CYCLES FOREVER
+  ✅ FILE SELECTOR: NO PAGE JUMP — ONLY FILENAME SHOWN
+  ✅ TASK LIST: MENU OPTION 4 SHOWS TARGET + HEADER
+  ✅ LIVE SENDING DISPLAY (📤 SENDING #N → TARGET / ✅ DELIVERED #N)
 """
 
 import subprocess, sys, os, time, asyncio, mimetypes, shutil
@@ -89,12 +88,12 @@ def make_table(title, columns, rows, width=None):
         table.add_row(*row)
     return table
 
-def clear_lines_up(n):
-    """Move cursor up n lines and clear them (hides box without page jump)."""
+def clear_last_lines(n):
+    """Move cursor up N lines and clear them."""
     try:
-        if n > 0:
-            sys.stdout.write(f"\033[{n}A\033[J")
-            sys.stdout.flush()
+        sys.stdout.write(f"\033[{n}F")
+        sys.stdout.write("\033[J")
+        sys.stdout.flush()
     except Exception:
         pass
 
@@ -201,7 +200,7 @@ def ask_target_number():
         console.print("[bold red]❌ INVALID. DIGITS ONLY (10+).[/bold red]"); sline()
 
 # ============================================================
-# 6. FILE PICKER — BOX HIDE ON SELECTION (SAME PAGE)
+# 6. FILE PICKER — NO PAGE JUMP, ONLY FILENAME SHOWN
 # ============================================================
 def normalize_android_path(path):
     p = path.strip().strip('"').strip("'")
@@ -266,31 +265,28 @@ def browse_files_in_termux(start_dir=None):
                   "/sdcard/WhatsApp/Media/WhatsApp Documents",
                   "/sdcard/Pictures", "/sdcard/Movies", os.path.expanduser("~")]
     cur = next((c for c in candidates if c and os.path.isdir(c)), os.getcwd())
-
     while True:
-        # Build list
+        sline()
+        console.print(f"[bold bright_cyan]📂 BROWSER: {cur}[/bold bright_cyan]")
         try:
             entries = sorted(os.listdir(cur))
         except Exception:
             entries = []
         dirs = [e for e in entries if os.path.isdir(os.path.join(cur, e)) and not e.startswith(".")]
         files = [e for e in entries if os.path.isfile(os.path.join(cur, e)) and not e.startswith(".")]
-
         rows, items = [], []
         if cur != "/":
             rows.append(("0", "..", "UP"))
             items.append(("dir", os.path.dirname(cur)))
         for d in dirs[:30]:
-            rows.append((str(len(items)), d[:26], "FOLDER"))
+            rows.append((str(len(items)), d[:28], "FOLDER"))
             items.append(("dir", os.path.join(cur, d)))
         for fn in files[:40]:
             full = os.path.join(cur, fn)
             sz = os.path.getsize(full)
-            rows.append((str(len(items)), fn[:26], f"{sz // 1024} KB"))
+            rows.append((str(len(items)), fn[:28], f"{sz // 1024} KB"))
             items.append(("file", full))
-
         if not rows:
-            sline()
             console.print("[bold yellow]⚠ FOLDER EMPTY.[/bold yellow]")
             sline()
             nxt = normalize_android_path(console.input("[bold yellow]➤ PATH (OR 'q'): [/bold yellow]"))
@@ -299,23 +295,10 @@ def browse_files_in_termux(start_dir=None):
             if os.path.isdir(nxt):
                 cur = nxt
             continue
-
-        # Print browser box
-        sline()
-        console.print(f"[bold bright_cyan]📂 BROWSER: {cur}[/bold bright_cyan]")
         console.print(make_table("SELECT FILE / MEDIA",
                                  [("#", "dim"), ("NAME", "bright_cyan"), ("TYPE/SIZE", "bright_green")], rows))
         sline()
-
-        # total lines printed above = 1 (sline) + 1 (browser) + (len(rows)+5 table) + 1 (sline) = len(rows)+8
-        # plus input line = len(rows)+9
-        box_lines = len(rows) + 9
-
         sel = console.input("[bold bright_green]➤ SELECT # (OR 'q'): [/bold bright_green]").strip()
-
-        # ✅ CLEAR THE ENTIRE SELECT FILE / MEDIA BOX + PROMPT (SAME PAGE)
-        clear_lines_up(box_lines)
-
         if sel.lower() == "q":
             return None
         if sel.isdigit():
@@ -324,10 +307,8 @@ def browse_files_in_termux(start_dir=None):
                 kind, path = items[idx]
                 if kind == "dir":
                     cur = path
-                    continue
-                return path
-
-        console.print("[bold red]❌ INVALID SELECTION.[/bold red]")
+                else:
+                    return path
 
 def _android_picker():
     if not (os.path.exists("/data/data/com.termux") and shutil.which("termux-storage-get")):
@@ -345,52 +326,53 @@ def _android_picker():
             except Exception:
                 new_path = temp_path
             return new_path
+        console.print("[bold yellow]⚠ NO FILE SELECTED.[/bold yellow]")
     except Exception as e:
         console.print(f"[bold yellow]⚠ PICKER ERROR: {e}[/bold yellow]")
     return None
 
 def pick_file_termux(desc="ENTER MESSAGE FILE"):
+    """NO page jump. Clears prompt box, shows ONLY filename."""
     while True:
-        # Print selector box (3 lines)
+        # ✅ Print 3 lines (prompt box)
         console.print(f"[bold bright_yellow]📂 {desc.upper()}[/bold bright_yellow]")
         console.print(f"[dim bright_cyan]DEFAULT: {DEFAULT_EMOJI_FILE}[/dim bright_cyan]")
         raw = console.input("[bold bright_green]➤ FILE (ENTER=DEFAULT, P=PICKER, B=BROWSER): [/bold bright_green]").strip()
 
+        # ✅ Resolve path
         path = None
+        mode = "direct"
+
         if raw == "":
             if os.path.isfile(DEFAULT_EMOJI_FILE):
                 path = DEFAULT_EMOJI_FILE
         elif raw.lower() == "p":
+            mode = "picker"
             path = _android_picker()
         elif raw.lower() == "b":
+            mode = "browser"
             path = browse_files_in_termux()
-            # browser already cleared its own box!
-            if path and os.path.isfile(path):
-                ftype, _ = detect_file_type(path)
-                # Clear the 3-line prompt box as well
-                clear_lines_up(3)
-                console.print(f"[bold bright_green]✅ FILE:[/bold bright_green] [bright_white]{os.path.basename(path)}[/bright_white] [dim]({ftype.upper()})[/dim]")
-                return path
-            else:
-                clear_lines_up(3)
-                console.print("[bold bright_red]❌ FILE NOT SELECTED. TRY AGAIN.[/bold bright_red]")
-                continue
         else:
             norm = normalize_android_path(raw)
             if os.path.isfile(norm):
                 path = norm
 
+        # ✅ On success
         if path and os.path.isfile(path):
-            # ✅ Hide the 3-line prompt box, stay on same page
-            clear_lines_up(3)
+            if mode == "direct":
+                # ✅ Clear the 3-line box — stay on same page
+                clear_last_lines(3)
             ftype, _ = detect_file_type(path)
             console.print(f"[bold bright_green]✅ FILE:[/bold bright_green] [bright_white]{os.path.basename(path)}[/bright_white] [dim]({ftype.upper()})[/dim]")
             return path
-        else:
-            clear_lines_up(3)
-            console.print("[bold bright_red]❌ FILE NOT FOUND. TRY AGAIN.[/bold bright_red]")
+
+        # ✅ On failure — clear and retry
+        if mode == "direct":
+            clear_last_lines(3)
+        console.print("[bold bright_red]❌ FILE NOT FOUND. TRY AGAIN.[/bold bright_red]")
 
 def load_message_payload():
+    """Returns payload dict: lines (for text), or media path/type."""
     path = pick_file_termux("ENTER MESSAGE FILE — SPORTS MODE")
     ftype, _ = detect_file_type(path)
 
@@ -478,7 +460,7 @@ def extract_groups_from_client(client):
     return list(groups.values())
 
 # ============================================================
-# 8. PAIRING & CONNECTION (WITH STABLE WAIT)
+# 8. PAIRING & CONNECTION
 # ============================================================
 async def connect_whatsapp(phone_number=None):
     from pyleys import Devices, SocketConfig, make_wa_client
@@ -579,11 +561,8 @@ async def connect_whatsapp(phone_number=None):
         console.print("[bold red]❌ CONNECTION TIMED OUT.[/bold red]")
         return None, {}
 
-    # ✅ WAIT FOR CONNECTION TO SETTLE (avoid first send failure during reconnect)
-    console.print("[dim]⏳ WAITING FOR SOCKET STABILITY...[/dim]")
-    await asyncio.sleep(6)
     console.print("[dim]⏳ SYNCING CHATS & GROUPS...[/dim]")
-    await asyncio.sleep(4)
+    await asyncio.sleep(5)
     return client, live_groups
 
 # ============================================================
@@ -627,137 +606,141 @@ async def fetch_groups_smart(client, live_groups):
     return list(groups.values())
 
 # ============================================================
-# 10. CORE SEND WITH RETRY (NEVER FAILS SILENTLY)
+# 10. CORE SEND (RETURNS TRUE/FALSE — NEVER CRASHES)
 # ============================================================
 def build_caption(header, body, last):
     parts = [p for p in (header, body, last) if p]
     return "\n\n".join(parts)
 
-async def send_message_raw(client, jid, full_text, media_path, media_type, mime, max_retries=5):
-    """Retries on connection drop; returns True/False. CTRL+C propagates."""
-    for attempt in range(1, max_retries + 1):
-        try:
-            if media_path and media_type and os.path.isfile(media_path):
-                with open(media_path, "rb") as f:
-                    data = f.read()
-                payload = {media_type: data}
-                if media_type != "audio" and full_text:
-                    payload["caption"] = full_text
-                if media_type == "document":
-                    payload["fileName"] = os.path.basename(media_path)
-                    payload["mimetype"] = mime or "application/octet-stream"
-                elif mime:
-                    payload["mimetype"] = mime
-                try:
-                    await client.send_message(jid, payload)
-                except Exception:
-                    if hasattr(client, "sendMessage"):
-                        await client.sendMessage(jid, payload)
-                    else:
-                        raise
-                if media_type == "audio" and full_text:
-                    try:
-                        await client.send_message(jid, {"text": full_text})
-                    except Exception:
-                        pass
-            else:
+async def send_message_raw(client, jid, full_text, media_path, media_type, mime):
+    """Core send. Returns True on success, False on failure. CancelledError/KeyboardInterrupt propagate."""
+    try:
+        if media_path and media_type and os.path.isfile(media_path):
+            with open(media_path, "rb") as f:
+                data = f.read()
+            payload = {media_type: data}
+            if media_type != "audio" and full_text:
+                payload["caption"] = full_text
+            if media_type == "document":
+                payload["fileName"] = os.path.basename(media_path)
+                payload["mimetype"] = mime or "application/octet-stream"
+            elif mime:
+                payload["mimetype"] = mime
+            try:
+                await client.send_message(jid, payload)
+            except Exception:
+                if hasattr(client, "sendMessage"):
+                    await client.sendMessage(jid, payload)
+                else:
+                    raise
+            if media_type == "audio" and full_text:
                 try:
                     await client.send_message(jid, {"text": full_text})
                 except Exception:
-                    if hasattr(client, "sendMessage"):
-                        await client.sendMessage(jid, {"text": full_text})
-                    else:
-                        raise
-            return True
-        except (KeyboardInterrupt, asyncio.CancelledError):
-            raise
-        except Exception as e:
-            console.print(f"[dim bright_yellow]⚠ RETRY {attempt}/{max_retries} AFTER ERROR: {str(e)[:50]}[/dim bright_yellow]")
-            await asyncio.sleep(4)
-    return False
+                    pass
+        else:
+            try:
+                await client.send_message(jid, {"text": full_text})
+            except Exception:
+                if hasattr(client, "sendMessage"):
+                    await client.sendMessage(jid, {"text": full_text})
+                else:
+                    raise
+        return True
+    except Exception:
+        return False
 
 # ============================================================
-# 11. MESSAGE DISPLAY (HEADER + MESSAGE + LAST NAME)
+# 11. SINGLE-SHOT SEND (OPTION 1 / 2)
 # ============================================================
-def display_message_details(target_name, header, body_text, last_name, msg_no, line_info=None):
-    dline()
-    console.print(make_menu_panel(
-        f"[bold bright_cyan]🎯 TARGET:[/bold bright_cyan] [bright_white]{target_name}[/bright_white]\n"
-        f"[bold bright_yellow]🏷 HEADER NAME:[/bold bright_yellow] [bright_white]{header or '(EMPTY)'}[/bright_white]\n"
-        f"[bold bright_green]💬 MESSAGE ({msg_no}):[/bold bright_green] [bright_white]{(body_text or 'MEDIA FILE')[:55]}[/bright_white]\n"
-        f"[bold bright_magenta]🔻 LAST NAME:[/bold bright_magenta] [bright_white]{last_name or '(EMPTY)'}[/bright_white]"
-        + (f"\n[dim bright_cyan]📄 LINE: {line_info}[/dim bright_cyan]" if line_info else ""),
-        border_style="bright_cyan",
-        title="MESSAGE PREVIEW • LIVE"
-    ))
-    dline()
+async def send_payload_once(client, jid, target_name, header, payload, last, speed):
+    """Single-shot send: each line = one message (text), or media once."""
+    lines = payload.get('lines', [])
+    if lines:
+        # TEXT MODE — send each line as separate message, then stop
+        for i, line in enumerate(lines, 1):
+            full_text = build_caption(header, line, last)
+            console.print(f"[bold bright_yellow]📤 LINE {i}/{len(lines)} → {target_name}[/bold bright_yellow]")
+            console.print(f"[dim]   {line[:60]}[/dim]")
+            success = await send_message_raw(client, jid, full_text, None, None, None)
+            if success:
+                console.print(f"[bold bright_green]✅ LINE {i} DELIVERED[/bold bright_green]")
+            else:
+                console.print(f"[bold bright_red]❌ LINE {i} FAILED[/bold bright_red]")
+            sline()
+            if speed > 0:
+                await asyncio.sleep(speed)
+    else:
+        # MEDIA MODE — send media once
+        full_text = build_caption(header, '', last)
+        console.print(f"[bold bright_yellow]📤 SENDING MEDIA → {target_name}[/bold bright_yellow]")
+        success = await send_message_raw(client, jid, full_text,
+                                         payload.get('path'), payload.get('type'), payload.get('mime'))
+        if success:
+            console.print(f"[bold bright_green]✅ MEDIA DELIVERED[/bold bright_green]")
+        else:
+            console.print(f"[bold bright_red]❌ MEDIA FAILED[/bold bright_red]")
+        sline()
 
 # ============================================================
-# 12. LIVE CONTINUOUS SENDING — NEVER STOPS, FILE LOOPS FOREVER
+# 12. LIVE CONTINUOUS SENDING TASK (OPTION 4) — NEVER STOPS
 # ============================================================
 async def sending_task_live(client, task):
+    """Infinite sending loop. Cycles through text lines. Never stops until CTRL+C."""
     lines = task.get('lines', [])
     total_lines = len(lines)
     line_idx = 0
     count = 0
     failed = 0
 
-    # ✅ SENDING START HOTE HI MENU BOX DISPLAY
+    # Live dashboard
     dline()
     console.print(make_menu_panel(
-        "[bold bright_red]🔥 LIVE SENDING STARTED[/bold bright_red]\n"
-        f"[bold bright_cyan]1.[/bold bright_cyan] TARGET: [bright_white]{task['target_name']}[/bright_white]\n"
-        f"[bold bright_cyan]2.[/bold bright_cyan] HEADER: [bright_white]{task['header'] or '(EMPTY)'}[/bright_white]\n"
-        f"[bold bright_cyan]3.[/bold bright_cyan] LAST NAME: [bright_white]{task['last'] or '(EMPTY)'}[/bright_white]\n"
-        f"[bold bright_cyan]4.[/bold bright_cyan] SPEED: [bright_white]{task['speed']}s[/bright_white]\n"
-        f"[bold bright_cyan]5.[/bold bright_cyan] MODE: [bright_white]{'TEXT (' + str(total_lines) + ' LINES)' if total_lines else 'MEDIA'}[/bright_white]\n"
-        "[bold bright_yellow]⏹ PRESS CTRL+C TO STOP SENDING[/bold bright_yellow]",
-        border_style="bright_magenta",
-        title="MAIN MENU • SPORTS EDITION"
-    ))
+        f"[bold bright_red]⚠ LIVE SENDING ACTIVE[/bold bright_red]\n"
+        f"[bright_cyan]TARGET:[/bright_cyan] [bright_white]{task['target_name']}[/bright_white]\n"
+        f"[bright_cyan]HEADER:[/bright_cyan] [bright_white]{task['header'] or '(none)'}[/bright_white]\n"
+        f"[bright_cyan]SPEED:[/bright_cyan] [bright_white]{task['speed']}s[/bright_white]\n"
+        f"[bright_cyan]MODE:[/bright_cyan] [bright_white]{'TEXT (' + str(total_lines) + ' LINES)' if total_lines else 'MEDIA'}[/bright_white]\n"
+        f"[bold bright_yellow]⏹ CTRL+C TO STOP[/bold bright_yellow]",
+        border_style="bright_red", title="LIVE SENDING"))
     dline()
 
     try:
         while True:
             count += 1
 
-            # ✅ FILE KHATAM HONE PE RUKEGA NAHI — MODULO SE DUBARA LINE 1
+            # Get current content
             if total_lines > 0:
-                current_line_num = (line_idx % total_lines) + 1
                 current_body = lines[line_idx % total_lines]
                 line_idx += 1
-                line_info = f"{current_line_num}/{total_lines} (CYCLE)"
             else:
                 current_body = ''
-                line_info = None
-
-            # ✅ DISPLAY HEADER + MESSAGE + LAST NAME
-            display_message_details(
-                task['target_name'],
-                task['header'],
-                current_body,
-                task['last'],
-                count,
-                line_info
-            )
 
             full_text = build_caption(task['header'], current_body, task['last'])
 
-            console.print(f"[bold bright_yellow]📤 SENDING MESSAGE #{count} → {task['target_name']}[/bold bright_yellow]")
+            # Live display
+            console.print(f"[bold bright_yellow]📤 SENDING #{count} → {task['target_name']}[/bold bright_yellow]")
+            if current_body:
+                preview = current_body.replace('\n', ' ')[:60]
+                console.print(f"[dim]   LINE {(line_idx - 1) % total_lines + 1}/{total_lines}: {preview}[/dim]")
+            else:
+                console.print(f"[dim]   MEDIA: {os.path.basename(task.get('media_path') or '?')}[/dim]")
 
+            # Send
             success = await send_message_raw(
                 client, task['jid'], full_text,
                 task.get('media_path'), task.get('media_type'), task.get('mime'))
 
             if success:
-                console.print(f"[bold bright_green]✅ MESSAGE #{count} DELIVERED[/bold bright_green]")
+                console.print(f"[bold bright_green]✅ #{count} DELIVERED[/bold bright_green]")
             else:
                 failed += 1
-                console.print(f"[bold bright_red]❌ MESSAGE #{count} FAILED (CONTINUING...)[/bold bright_red]")
+                console.print(f"[bold bright_red]❌ #{count} FAILED[/bold bright_red]")
 
             console.print(f"[dim bright_cyan]📊 SENT: {count - failed} | FAILED: {failed} | TOTAL: {count}[/dim bright_cyan]")
             sline()
 
+            # Sleep
             if task['speed'] > 0:
                 await asyncio.sleep(task['speed'])
 
@@ -767,7 +750,7 @@ async def sending_task_live(client, task):
         console.print(make_menu_panel(
             f"[bold bright_yellow]⏹ SENDING STOPPED BY USER[/bold bright_yellow]\n"
             f"[bright_cyan]TOTAL SENT:[/bright_cyan] [bold bright_green]{count - failed}[/bold bright_green]\n"
-            f"[bright_cyan]TOTAL FAILED:[/bold bright_cyan] [bold bright_red]{failed}[/bold bright_red]\n"
+            f"[bright_cyan]TOTAL FAILED:[/bright_cyan] [bold bright_red]{failed}[/bold bright_red]\n"
             f"[bright_cyan]TOTAL ATTEMPTS:[/bright_cyan] [bold bright_white]{count}[/bold bright_white]",
             border_style="bright_yellow", title="SUMMARY"))
         dline()
@@ -784,7 +767,7 @@ async def option_4_tasks(client, live_groups):
     rows = []
     for i, t in enumerate(TASKS, 1):
         mode = f"TEXT({len(t.get('lines', []))})" if t.get('lines') else "MEDIA"
-        rows.append((str(i), t['target_name'][:20], (t['header'] or '(none)')[:18], mode))
+        rows.append((str(i), t['target_name'][:20], (t['header'] or '(none)')[:20], mode))
 
     console.print(make_table("SENDING TASKS",
                              [("#", "dim"), ("TARGET", "bright_cyan"),
@@ -827,15 +810,14 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             speed = ask_speed()
             last = ask_last_name()
             jid = f"{target}@s.whatsapp.net"
-
+            await send_payload_once(client, jid, target, header, payload, last, speed)
+            # Save task
             task = {'jid': jid, 'target_name': target, 'header': header, 'last': last,
                     'speed': speed, 'lines': payload['lines'], 'body': payload['body'],
                     'media_path': payload['path'], 'media_type': payload['type'], 'mime': payload['mime']}
             TASKS.append(task)
             console.print(f"[dim bright_cyan]💾 TASK SAVED (#{len(TASKS)})[/dim bright_cyan]")
             sline()
-            # ✅ CONTINUOUS LOOP START
-            await sending_task_live(client, task)
 
         elif choice == "2":
             console.print("⏳ FETCHING ALL WHATSAPP GROUPS...")
@@ -874,14 +856,14 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             speed = ask_speed()
             last = ask_last_name()
 
+            await send_payload_once(client, selected["id"], selected["name"], header, payload, last, speed)
+            # Save task
             task = {'jid': selected["id"], 'target_name': selected["name"], 'header': header,
                     'last': last, 'speed': speed, 'lines': payload['lines'], 'body': payload['body'],
                     'media_path': payload['path'], 'media_type': payload['type'], 'mime': payload['mime']}
             TASKS.append(task)
             console.print(f"[dim bright_cyan]💾 TASK SAVED (#{len(TASKS)})[/dim bright_cyan]")
             sline()
-            # ✅ CONTINUOUS LOOP START
-            await sending_task_live(client, task)
 
         elif choice == "3":
             console.print("[bold bright_yellow]🔄 RECONNECTING...[/bold bright_yellow]")
@@ -950,3 +932,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+    
