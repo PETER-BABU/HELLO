@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-NADEEM WhatsApp Pairing & Bulk Sender Tool — Full Working Edition
-Features:
-  - Rainbow NADEEM Logo + Animations + Stylish Lines
-  - Auto session reuse (no re-pairing if already linked)
-  - Pairing Code display + PAIRING SUCCESSFUL message
-  - Option 1: Target Number + Header + Media/Text File + Speed + Last Name
-  - Option 2: Fetch all Groups (Name + UID) + Select Group + same send flow
-  - File/Media picker via termux-storage-get (with manual fallback)
+NADEEM WhatsApp Pairing & Bulk Sender Tool — Fixed Group Fetch + Uniform UI
 """
 
 import subprocess, sys, os, time, asyncio, json, mimetypes
@@ -45,13 +38,14 @@ from rich.table import Table
 from colorama import Fore, Style, init
 
 init(autoreset=True)
-console = Console()
+console = Console(width=62)  # फिक्स कंसोल चौड़ाई ताकि सब कुछ एक साइज में दिखे
 
 # ============================================================
-# 3. STYLISH LINES
+# 3. UNIFORM STYLISH LINES
 # ============================================================
-LINE = "─" * 62
-DLINE = "═" * 62
+BOX_WIDTH = 58
+LINE = "─" * BOX_WIDTH
+DLINE = "═" * BOX_WIDTH
 
 def sline():
     console.print(f"[dim cyan]{LINE}[/dim cyan]")
@@ -59,9 +53,18 @@ def sline():
 def dline():
     console.print(f"[bold magenta]{DLINE}[/bold magenta]")
 
-def stylish(text, style="bold white"):
-    console.print(Text(text, style=style))
-    sline()
+def make_panel(content, border_style="cyan", title=None):
+    """हमेशा एक ही चौड़ाई का Panel बनाता है."""
+    return Panel.fit(content, border_style=border_style, title=title, width=BOX_WIDTH, padding=(1, 2))
+
+def make_table(title, columns, rows):
+    """हमेशा एक ही चौड़ाई की Table बनाता है."""
+    table = Table(title=title, show_header=True, header_style="bold magenta", width=BOX_WIDTH)
+    for col_name, style in columns:
+        table.add_column(col_name, style=style)
+    for row in rows:
+        table.add_row(*row)
+    return table
 
 # ============================================================
 # 4. NADEEM RAINBOW LOGO
@@ -123,11 +126,10 @@ def neon_spinner(msg, dur=2.0):
 # 6. INPUT HELPERS
 # ============================================================
 def get_phone():
-    console.print(Panel.fit(
+    console.print(make_panel(
         "[bold yellow]📱 Enter your WhatsApp number[/bold yellow]\n"
         "[dim]Format: Country code + number (no +, spaces, or dashes)[/dim]\n"
-        "[dim]Example: 919876543210 (India)[/dim]",
-        border_style="cyan"
+        "[dim]Example: 919876543210 (India)[/dim]"
     ))
     while True:
         num = console.input("[bold green]➤ Number: [/bold green]").strip()
@@ -169,12 +171,10 @@ def ask_target_number():
         sline()
 
 def pick_file_termux(desc="Select Message File / Media"):
-    """Pick file using termux-storage-get with manual fallback."""
     console.print(f"[bold yellow]📂 {desc}[/bold yellow]")
     sline()
     temp_path = os.path.join(os.getcwd(), f"picked_{int(time.time())}.bin")
 
-    # Try termux-storage-get
     if os.path.exists("/data/data/com.termux"):
         try:
             console.print("[dim]📱 Opening Android file picker...[/dim]")
@@ -188,7 +188,6 @@ def pick_file_termux(desc="Select Message File / Media"):
         except Exception as e:
             console.print(f"[yellow]⚠ Picker error: {e}[/yellow]")
 
-    # Fallback: check common storage dir
     while True:
         path = console.input("[bold yellow]➤ Enter full file path: [/bold yellow]").strip()
         if os.path.isfile(path):
@@ -198,14 +197,9 @@ def pick_file_termux(desc="Select Message File / Media"):
         sline()
 
 def load_message_payload():
-    """
-    Returns (text_body, media_path, media_type)
-    If selected file is .txt -> text message
-    Else -> media file with caption
-    """
     path = pick_file_termux("Select Message File (.txt) or Media (Image/Video/Audio/Doc)")
-
     ext = os.path.splitext(path)[1].lower()
+
     if ext in [".txt", ".text"]:
         try:
             with open(path, "r", encoding="utf-8", errors="ignore") as f:
@@ -218,7 +212,6 @@ def load_message_payload():
             sline()
             return "", None, None
 
-    # Media detection
     if ext in [".jpg", ".jpeg", ".png", ".webp", ".gif"]:
         mtype = "image"
     elif ext in [".mp4", ".mkv", ".mov", ".avi", ".3gp"]:
@@ -233,12 +226,74 @@ def load_message_payload():
     return "", path, mtype
 
 # ============================================================
-# 7. PAIRING & CONNECTION
+# 7. GROUP EXTRACTION FROM STORE/CACHE
+# ============================================================
+def extract_groups_from_store(client):
+    """
+    pyleys लोकल कैश (client.store) और chats से सभी ग्रुप्स (@g.us) निकालता है.
+    """
+    groups = {}
+    seen_sources = []
+
+    def add_entry(gid, gname=None):
+        gid = str(gid)
+        if "@g.us" in gid and gid not in groups:
+            groups[gid] = {"id": gid, "name": str(gname or gid)}
+
+    # 1) client.store.chats / client.store.groups
+    store = getattr(client, "store", None)
+    if store:
+        seen_sources.append("store")
+        for attr in ["chats", "groups", "contacts"]:
+            obj = getattr(store, attr, None)
+            if isinstance(obj, dict):
+                for k, v in obj.items():
+                    if isinstance(v, dict):
+                        add_entry(k, v.get("name") or v.get("subject") or v.get("pushName"))
+                    elif hasattr(v, "id"):
+                        add_entry(getattr(v, "id", k), getattr(v, "name", None) or getattr(v, "subject", None))
+            elif isinstance(obj, list):
+                for item in obj:
+                    if isinstance(item, dict):
+                        add_entry(item.get("id"), item.get("name") or item.get("subject"))
+                    elif hasattr(item, "id"):
+                        add_entry(item.id, getattr(item, "name", None) or getattr(item, "subject", None))
+
+    # 2) client.chats (कुछ वर्ज़न में सीधे होता है)
+    chats = getattr(client, "chats", None)
+    if chats:
+        seen_sources.append("client.chats")
+        if isinstance(chats, dict):
+            for k, v in chats.items():
+                if isinstance(v, dict):
+                    add_entry(k, v.get("name") or v.get("subject"))
+                elif hasattr(v, "id"):
+                    add_entry(v.id, getattr(v, "name", None) or getattr(v, "subject", None))
+        elif isinstance(chats, list):
+            for c in chats:
+                if isinstance(c, dict):
+                    add_entry(c.get("id"), c.get("name") or c.get("subject"))
+                elif hasattr(c, "id"):
+                    add_entry(c.id, getattr(c, "name", None) or getattr(c, "subject", None))
+
+    # 3) client.metadata / client.contacts (बैकअप)
+    for attr in ["metadata", "contacts"]:
+        obj = getattr(client, attr, None)
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if "@g.us" in str(k):
+                    add_entry(k, v.get("name") if isinstance(v, dict) else None)
+
+    console.print(f"[dim]🔍 Group sources checked: {seen_sources or ['none']}[/dim]")
+    return list(groups.values())
+
+# ============================================================
+# 8. PAIRING & CONNECTION
 # ============================================================
 async def connect_whatsapp(phone_number=None):
     from pyleys import Devices, SocketConfig, make_wa_client
 
-    console.print(Panel.fit("[bold cyan]🔗 Connecting to WhatsApp servers...[/bold cyan]", border_style="blue"))
+    console.print(make_panel("[bold cyan]🔗 Connecting to WhatsApp servers...[/bold cyan]", border_style="blue"))
     neon_spinner("Connecting to WhatsApp", 2.2)
 
     auth_dir = "./nadeem_auth"
@@ -256,10 +311,10 @@ async def connect_whatsapp(phone_number=None):
 
     code_requested = already_paired
     paired = asyncio.Event()
-    groups_cache = {}
+    live_groups = {}
 
-    # Collect groups from events
-    def add_groups(items):
+    # लाइव इवेंट्स से ग्रुप्स इकट्ठा करें
+    def add_live_groups(items):
         if not items:
             return
         if isinstance(items, dict):
@@ -268,10 +323,16 @@ async def connect_whatsapp(phone_number=None):
             try:
                 gid = getattr(g, "id", None) or getattr(g, "jid", None) or (g.get("id") if isinstance(g, dict) else None)
                 gname = getattr(g, "subject", None) or getattr(g, "name", None) or (g.get("subject") if isinstance(g, dict) else None)
-                if gid:
-                    groups_cache[str(gid)] = {"id": str(gid), "name": str(gname or gid)}
+                if gid and "@g.us" in str(gid):
+                    live_groups[str(gid)] = {"id": str(gid), "name": str(gname or gid)}
             except Exception:
                 pass
+
+    for ev_name in ["groups.upsert", "groups.update", "groups.replace"]:
+        try:
+            client.on(ev_name, lambda data: add_live_groups(data))
+        except Exception:
+            pass
 
     async def on_update(update):
         nonlocal code_requested
@@ -295,11 +356,11 @@ async def connect_whatsapp(phone_number=None):
                 sline()
                 code = await client.request_pairing_code(phone_number)
                 dline()
-                console.print(Panel.fit(
+                console.print(make_panel(
                     f"[bold green]✅ YOUR PAIRING CODE[/bold green]\n\n"
                     f"[bold white on blue]    {code}    [/bold white on blue]\n\n"
                     f"[dim]Enter this code in WhatsApp → Linked Devices → Link with phone number[/dim]",
-                    border_style="green", padding=(1, 2)
+                    border_style="green"
                 ))
                 dline()
                 console.print("[bold magenta]⚠ Keep this terminal open until pairing completes![/bold magenta]")
@@ -308,13 +369,6 @@ async def connect_whatsapp(phone_number=None):
                 console.print(f"[red]❌ Pairing request failed: {e}[/red]")
                 sline()
 
-    # Event listeners for groups
-    for ev_name in ["groups.upsert", "groups.update", "groups.replace"]:
-        try:
-            client.on(ev_name, lambda data: add_groups(data))
-        except Exception:
-            pass
-
     try:
         client.on("connection.update", on_update)
     except Exception:
@@ -322,7 +376,6 @@ async def connect_whatsapp(phone_number=None):
 
     await client.connect()
 
-    # If not already paired and no QR event in 5 sec, request code directly
     if not already_paired and phone_number and not code_requested:
         await asyncio.sleep(4)
         code_requested = True
@@ -331,11 +384,11 @@ async def connect_whatsapp(phone_number=None):
             sline()
             code = await client.request_pairing_code(phone_number)
             dline()
-            console.print(Panel.fit(
+            console.print(make_panel(
                 f"[bold green]✅ YOUR PAIRING CODE[/bold green]\n\n"
                 f"[bold white on blue]    {code}    [/bold white on blue]\n\n"
                 f"[dim]Enter this code in WhatsApp → Linked Devices → Link with phone number[/dim]",
-                border_style="green", padding=(1, 2)
+                border_style="green"
             ))
             dline()
             console.print("[bold magenta]⚠ Keep this terminal open until pairing completes![/bold magenta]")
@@ -344,96 +397,39 @@ async def connect_whatsapp(phone_number=None):
             console.print(f"[red]❌ Pairing request failed: {e}[/red]")
             sline()
 
-    # Wait for connection open
     try:
         await asyncio.wait_for(paired.wait(), timeout=180)
     except asyncio.TimeoutError:
         console.print("[red]❌ Connection timed out.[/red]")
         return None, {}
 
-    await asyncio.sleep(3)
-    # Merge groups from client.store / chats if available
-    try:
-        for attr in ["groups", "chats", "store"]:
-            obj = getattr(client, attr, None)
-            if not obj:
-                continue
-            if isinstance(obj, dict):
-                for k, v in obj.items():
-                    if "g.us" in str(k) or "group" in str(v).lower():
-                        add_groups([v])
-            else:
-                for sub in dir(obj):
-                    if "group" in sub.lower():
-                        val = getattr(obj, sub, None)
-                        if isinstance(val, dict):
-                            add_groups(list(val.values()))
-    except Exception:
-        pass
-
-    return client, groups_cache
+    await asyncio.sleep(4)  # कैश सिंक होने दें
+    return client, live_groups
 
 # ============================================================
-# 8. GROUP FETCHER
+# 9. SMART GROUP FETCH (STORE + LIVE EVENTS)
 # ============================================================
-async def fetch_groups_smart(client, cache):
-    """Try multiple strategies to get WhatsApp groups (id + name)."""
-    groups = dict(cache)
+async def fetch_groups_smart(client, live_groups):
+    """store + live events दोनों से ग्रुप्स निकालता है."""
+    console.print("[dim]⏳ Syncing groups from local store...[/dim]")
+    await asyncio.sleep(2)  # cache sync
 
-    # 1. Try methods with 'group' in name
-    for attr in dir(client):
-        if "group" in attr.lower() and callable(getattr(client, attr, None)):
-            fn = getattr(client, attr)
-            for args in [(), (None,), (True,), ("*",)]:
-                try:
-                    res = fn(*args)
-                    if asyncio.iscoroutine(res):
-                        res = await res
-                    if res:
-                        if isinstance(res, dict):
-                            for k, v in res.items():
-                                gid = getattr(v, "id", None) or (v.get("id") if isinstance(v, dict) else k)
-                                gname = getattr(v, "subject", None) or getattr(v, "name", None) or (v.get("subject") if isinstance(v, dict) else gid)
-                                groups[str(gid)] = {"id": str(gid), "name": str(gname)}
-                        elif isinstance(res, list):
-                            for v in res:
-                                gid = getattr(v, "id", None) or getattr(v, "jid", None) or (v.get("id") if isinstance(v, dict) else None)
-                                gname = getattr(v, "subject", None) or getattr(v, "name", None) or (v.get("subject") if isinstance(v, dict) else None)
-                                if gid:
-                                    groups[str(gid)] = {"id": str(gid), "name": str(gname or gid)}
-                        if groups:
-                            return list(groups.values())
-                except Exception:
-                    continue
+    stored = extract_groups_from_store(client)
+    combined = dict(live_groups)
+    for g in stored:
+        combined[g["id"]] = g
 
-    # 2. Try client.chats / client.store.chats
-    for parent_name in ["chats", "store"]:
-        parent = getattr(client, parent_name, None)
-        if not parent:
-            continue
-        candidates = []
-        if isinstance(parent, dict):
-            candidates = list(parent.values())
-            if "chats" in parent and isinstance(parent["chats"], dict):
-                candidates += list(parent["chats"].values())
-        else:
-            for sub in dir(parent):
-                if "chat" in sub.lower() or "group" in sub.lower():
-                    val = getattr(parent, sub, None)
-                    if isinstance(val, dict):
-                        candidates += list(val.values())
-                    elif isinstance(val, list):
-                        candidates += val
-        for c in candidates:
-            cid = getattr(c, "id", None) or (c.get("id") if isinstance(c, dict) else None)
-            cname = getattr(c, "name", None) or getattr(c, "subject", None) or (c.get("name") if isinstance(c, dict) else None)
-            if cid and "g.us" in str(cid):
-                groups[str(cid)] = {"id": str(cid), "name": str(cname or cid)}
+    if not combined:
+        console.print("[yellow]⚠ No groups found in store yet. Trying live event refresh...[/yellow]")
+        await asyncio.sleep(3)
+        stored2 = extract_groups_from_store(client)
+        for g in stored2:
+            combined[g["id"]] = g
 
-    return list(groups.values())
+    return list(combined.values())
 
 # ============================================================
-# 9. MESSAGE SENDER
+# 10. MESSAGE SENDER
 # ============================================================
 def build_caption(header, body, last):
     parts = []
@@ -470,12 +466,12 @@ async def send_payload(client, jid, header, body, media_path, media_type, last, 
     await asyncio.sleep(speed)
 
 # ============================================================
-# 10. MENU
+# 11. MENU
 # ============================================================
-async def main_menu(client, groups_cache):
+async def main_menu(client, live_groups):
     while True:
         dline()
-        console.print(Panel.fit(
+        console.print(make_panel(
             "[bold cyan]MAIN MENU[/bold cyan]\n\n"
             "[bold white]1.[/bold white] Send to Target Number\n"
             "[bold white]2.[/bold white] Select Group (Show All Groups)\n"
@@ -502,35 +498,31 @@ async def main_menu(client, groups_cache):
             console.print("⏳ Fetching all WhatsApp groups...")
             neon_spinner("Loading Groups", 1.5)
 
-            groups = await fetch_groups_smart(client, groups_cache)
+            groups = await fetch_groups_smart(client, live_groups)
             if not groups:
-                console.print("[red]❌ No groups found. Try sending a message in groups or reconnect.[/red]")
+                console.print("[red]❌ No groups found.[/red]")
+                console.print("[dim]💡 Tip: WhatsApp में किसी ग्रुप में एक मैसेज भेजें, फिर दोबारा कोशिश करें.[/dim]")
                 sline()
                 continue
 
-            table = Table(title="Your WhatsApp Groups", show_header=True, header_style="bold magenta")
-            table.add_column("#", style="dim", width=4)
-            table.add_column("Group Name", style="cyan")
-            table.add_column("Group UID", style="green")
-
-            glist = list(groups.values())
-            for i, g in enumerate(glist, 1):
-                table.add_row(str(i), str(g["name"]), str(g["id"]))
-
-            console.print(table)
+            # टेबल में दिखाएँ (फिक्स चौड़ाई)
+            rows = []
+            for i, g in enumerate(groups, 1):
+                rows.append((str(i), g["name"][:28], g["id"][:28]))
+            console.print(make_table("Your WhatsApp Groups", [("#", "dim"), ("Group Name", "cyan"), ("Group UID", "green")], rows))
             sline()
 
-            # Select by number or UID
+            # ग्रुप सेलेक्ट करें
             selected = None
             while not selected:
                 sel = console.input("[bold green]➤ Select Group # or UID: [/bold green]").strip()
                 sline()
                 if sel.isdigit():
                     idx = int(sel)
-                    if 1 <= idx <= len(glist):
-                        selected = glist[idx - 1]
+                    if 1 <= idx <= len(groups):
+                        selected = groups[idx - 1]
                         break
-                for g in glist:
+                for g in groups:
                     if sel == g["id"] or sel in g["id"]:
                         selected = g
                         break
@@ -547,10 +539,7 @@ async def main_menu(client, groups_cache):
             speed = ask_speed()
             last = ask_last_name()
 
-            await send_payload(
-                client, selected["id"], header, body,
-                media_path, media_type, last, speed
-            )
+            await send_payload(client, selected["id"], header, body, media_path, media_type, last, speed)
 
         # ---------------- EXIT ----------------
         elif choice == "0":
@@ -563,7 +552,7 @@ async def main_menu(client, groups_cache):
             sline()
 
 # ============================================================
-# 11. MAIN
+# 12. MAIN
 # ============================================================
 async def main():
     show_logo()
@@ -581,7 +570,7 @@ async def main():
         console.print("[green]✅ Saved session found! Connecting without pairing code...[/green]")
         sline()
 
-    client, groups_cache = await connect_whatsapp(phone)
+    client, live_groups = await connect_whatsapp(phone)
     if not client:
         console.print("[red]❌ Could not connect to WhatsApp.[/red]")
         return
@@ -590,7 +579,7 @@ async def main():
     dline()
 
     try:
-        await main_menu(client, groups_cache)
+        await main_menu(client, live_groups)
     except KeyboardInterrupt:
         console.print("\n[red]⏹ Stopped by user.[/red]")
     except Exception as e:
