@@ -5,16 +5,14 @@ NADEEM WHATSAPP PAIRING & BULK SENDER — FINAL ULTIMATE EDITION v3
 UPDATES:
   ✅ HEADER + MESSAGE + LAST NAME — EK HI LINE ME DISPLAY + SEND
   ✅ TEXT FILE KHATAM HO TO LOOP — NEVER STOPS, RESTARTS FROM SAME FILE
-  ✅ FILE SELECT HONE KE BAAD BROWSER BOX HATEGA + "TXT. FILE UPLOAD SUCCESSFUL" DIKHEGA
-  ✅ MAIN MENU STYLISH + SIRF 2 OPTIONS (SEND TO TARGET NUMBER / SELECT GROUP)
-  ✅ "YOUR WHATSAPP CONNECT SUCCESSFUL" MESSAGE
-  ✅ SENT/FAILED/TOTAL HATA KE START DAY & TODAY DIKHEGA
-  ✅ #95 DELIVERED HATA KE UPTIME (SECONDS/HOURS/DAYS/MONTHS/YEARS) DIKHEGA
+  ✅ PAIRING CODE BOX / SOCKET LINK BOX REMOVED
+  ✅ "YOUR WHATSAPP CONNECT SUCCESSFUL" MESSAGE ADDED
+  ✅ FILE SELECTION SHOWS "TXT. FILE UPLOAD SUCCESSFUL" (NO BOX)
   ✅ EVERY MESSAGE SENT WITH ANIMATION
+  ✅ STYLISH MAIN MENU — ONLY 2 OPTIONS (TARGET NUMBER + SELECT GROUP)
 """
 
 import subprocess, sys, os, time, asyncio, mimetypes, shutil
-from datetime import datetime
 
 # ============================================================
 # 1. AUTO-INSTALL
@@ -39,7 +37,7 @@ except ImportError:
     setup_env()
 
 # ============================================================
-# 2. IMPORTS & GLOBAL SETUP
+# 2. IMPORTS
 # ============================================================
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeElapsedColumn
@@ -57,15 +55,12 @@ except Exception:
     TERM_W = 54
 
 BOX_WIDTH = max(40, min(TERM_W - 2, 66))
-MENU_WIDTH = max(40, min(BOX_WIDTH, 52))
+MENU_WIDTH = max(40, min(BOX_WIDTH, 48))
 console = Console(width=TERM_W)
 
 LINE = "─" * BOX_WIDTH
 DLINE = "═" * BOX_WIDTH
 DEFAULT_EMOJI_FILE = "/storage/emulated/0/TESTING EMOJI FILE.txt"
-
-# START TIME FOR UPTIME & DAY TRACKING
-START_TIME = datetime.now()
 
 def sline():
     console.print(f"[dim bright_cyan]{LINE}[/dim bright_cyan]")
@@ -83,7 +78,7 @@ def make_menu_panel(content, border_style="bright_magenta", title=None):
     return make_panel(content, border_style=border_style, title=title, width=MENU_WIDTH)
 
 def make_table(title, columns, rows, width=None):
-    table = Table(title=f"[bold bright_yellow]{title}[/bold bright_yellow]",
+    table = Table(title=f"[bold bright_yellow]{title}[/bold bright_yellow]" if title else None,
                   show_header=True, header_style="bold bright_magenta",
                   border_style="bright_cyan", width=width or BOX_WIDTH, expand=False)
     for col_name, style in columns:
@@ -93,45 +88,13 @@ def make_table(title, columns, rows, width=None):
     return table
 
 def clear_last_lines(n):
+    """Move cursor up N lines and clear them."""
     try:
         sys.stdout.write(f"\033[{n}F")
         sys.stdout.write("\033[J")
         sys.stdout.flush()
     except Exception:
         pass
-
-# ============================================================
-# 2.5 UPTIME & START DAY / TODAY HELPERS
-# ============================================================
-def get_uptime_data():
-    now = datetime.now()
-    delta = now - START_TIME
-    total_seconds = int(delta.total_seconds())
-    days = delta.days
-    rem_sec = total_seconds % 86400
-    hours = rem_sec // 3600
-    minutes = (rem_sec % 3600) // 60
-    seconds = rem_sec % 60
-
-    years = days // 365
-    rem_days = days % 365
-    months = rem_days // 30
-    rem_days = rem_days % 30
-
-    uptime_str = f"{years}Y {months}M {rem_days}D {hours}H {minutes}M {seconds}S ({total_seconds}s)"
-    start_day = START_TIME.strftime("%d-%m-%Y (%A)")
-    today = now.strftime("%d-%m-%Y (%A)")
-    return uptime_str, start_day, today
-
-def print_uptime_and_days():
-    uptime_str, start_day, today = get_uptime_data()
-    console.print(
-        f"[bold bright_cyan]⏱ UPTIME:[/bold bright_cyan] [bold bright_green]{uptime_str}[/bold bright_green]  "
-        f"[dim bright_white]|[/dim bright_white]  "
-        f"[bold bright_yellow]📅 START DAY:[/bold bright_yellow] [bright_white]{start_day}[/bright_white]  "
-        f"[dim bright_white]|[/dim bright_white]  "
-        f"[bold bright_magenta]📆 TODAY:[/bold bright_magenta] [bright_white]{today}[/bright_white]"
-    )
 
 # ============================================================
 # 3. LOGO
@@ -163,7 +126,7 @@ def show_logo():
         print()
     print()
     console.print(Align.center(Text("⚡ WHATSAPP PAIRING & BULK SENDER ⚡", style="bold bright_magenta")))
-    console.print(Align.center(Text("✦ POWERED BY NADEEM • ULTRA EDITION v3 ✦", style="bold bright_cyan")))
+    console.print(Align.center(Text("✦ POWERED BY NADEEM • ULTRA EDITION ✦", style="bold bright_cyan")))
     dline()
     print()
     time.sleep(0.25)
@@ -197,7 +160,7 @@ def neon_spinner(msg, dur=1.2):
     sline()
 
 async def send_with_animation(client, jid, full_text, media_path, media_type, mime, tag=""):
-    """Send message with animated spinner (No DELIVERED #text)."""
+    """Send message with animated spinner."""
     spin = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
     for i in range(8):
         sys.stdout.write(f"\r{Fore.LIGHTCYAN_EX}{spin[i % 10]}  SENDING {tag}...{Style.RESET_ALL}")
@@ -208,7 +171,7 @@ async def send_with_animation(client, jid, full_text, media_path, media_type, mi
     success = await send_message_raw(client, jid, full_text, media_path, media_type, mime)
     if success:
         for f in ["●", "◉", "◎", "●"]:
-            sys.stdout.write(f"\r{Fore.LIGHTGREEN_EX}⚡ PROCESSING {tag} {f}{Style.RESET_ALL}")
+            sys.stdout.write(f"\r{Fore.LIGHTGREEN_EX}✅ DELIVERED {tag} {f}{Style.RESET_ALL}")
             sys.stdout.flush()
             await asyncio.sleep(0.04)
         sys.stdout.write("\r" + " " * 60 + "\r")
@@ -356,7 +319,7 @@ def browse_files_in_termux(start_dir=None):
             if os.path.isdir(nxt):
                 cur = nxt
             continue
-        console.print(make_table("SELECT FILE NAME",
+        console.print(make_table("📁 CHOOSE FILE",
                                  [("#", "dim"), ("NAME", "bright_cyan"), ("TYPE/SIZE", "bright_green")], rows))
         sline()
         sel = console.input("[bold bright_green]➤ SELECT # (OR 'q'): [/bold bright_green]").strip()
@@ -369,8 +332,6 @@ def browse_files_in_termux(start_dir=None):
                 if kind == "dir":
                     cur = path
                 else:
-                    # ✅ File select hote hi browser screen clear kar do
-                    os.system("clear")
                     return path
 
 def _android_picker():
@@ -388,7 +349,6 @@ def _android_picker():
                 os.rename(temp_path, new_path)
             except Exception:
                 new_path = temp_path
-            os.system("clear")
             return new_path
         console.print("[bold yellow]⚠ NO FILE SELECTED.[/bold yellow]")
     except Exception as e:
@@ -419,15 +379,16 @@ def pick_file_termux(desc="ENTER MESSAGE FILE"):
                 path = norm
 
         if path and os.path.isfile(path):
-            if mode in ("direct", "picker"):
-                os.system("clear")
+            if mode == "direct":
+                clear_last_lines(3)
             ftype, _ = detect_file_type(path)
-            # ✅ Image wala browser box hata kar sirf upload successful dikhao
-            label = "TXT" if ftype == "text" else ftype.upper()
-            console.print(make_menu_panel(
-                f"[bold bright_green]✅ {label}. FILE UPLOAD SUCCESSFUL[/bold bright_green]\n"
-                f"[bright_cyan]FILE:[/bright_cyan] [bright_white]{os.path.basename(path)}[/bright_white] [dim]({ftype.upper()})[/dim]",
-                border_style="bright_green", title="UPLOAD STATUS"))
+            # ✅ NO BOX — show clean "TXT. FILE UPLOAD SUCCESSFUL" style message
+            type_labels = {
+                "text": "TXT.", "image": "IMAGE", "video": "VIDEO",
+                "audio": "AUDIO", "document": "DOC"
+            }
+            label = type_labels.get(ftype, ftype.upper())
+            console.print(f"[bold bright_green]✅ {label} FILE UPLOAD SUCCESSFUL[/bold bright_green]")
             sline()
             return path
 
@@ -446,6 +407,8 @@ def load_message_payload():
             lines = [l.strip() for l in content.splitlines() if l.strip()]
             if not lines:
                 lines = [content.strip()] if content.strip() else ["(EMPTY FILE)"]
+            console.print(f"[dim bright_cyan]📄 {len(lines)} LINES LOADED[/dim bright_cyan]")
+            sline()
             return {'lines': lines, 'body': '', 'path': None, 'type': 'text',
                     'mime': None, 'filename': os.path.basename(path)}
         except Exception as e:
@@ -456,6 +419,7 @@ def load_message_payload():
     if not mime:
         mime = {"image": "image/jpeg", "video": "video/mp4", "audio": "audio/mpeg"}.get(ftype, "application/octet-stream")
 
+    # ✅ Already showed "FILE UPLOAD SUCCESSFUL" in pick_file_termux — no duplicate box
     return {'lines': [], 'body': '', 'path': path, 'type': ftype,
             'mime': mime, 'filename': os.path.basename(path)}
 
@@ -698,19 +662,19 @@ async def send_message_raw(client, jid, full_text, media_path, media_type, mime)
         return False
 
 # ============================================================
-# 11. SINGLE-SHOT SEND (OPTION 1 / 2) — INFINITE LOOP
+# 11. INFINITE SEND LOOP
 # ============================================================
 async def send_payload_once(client, jid, target_name, header, payload, last, speed):
     """
-    ✅ INFINITE LOOP: text lines cycle forever.
+    ✅ INFINITE LOOP: text lines cycle forever. Never stops until Ctrl+C.
     ✅ ONE-LINE display: header | message | last
     ✅ ANIMATION on every send.
-    ✅ START DAY + TODAY + UPTIME shown instead of SENT/FAILED/DELIVERED.
     """
     lines = payload.get('lines', [])
     if lines:
         line_idx = 0
         count = 0
+        failed = 0
         try:
             while True:
                 current_body = lines[line_idx % len(lines)]
@@ -722,10 +686,14 @@ async def send_payload_once(client, jid, target_name, header, payload, last, spe
                 console.print(f"[bold bright_yellow]📤 SENDING #{count} → {target_name}[/bold bright_yellow]")
                 console.print(f"[bright_cyan]   {header or '-'} | {preview} | {last or '-'}[/bright_cyan]")
 
-                await send_with_animation(client, jid, full_text, None, None, None, f"#{count}")
+                success = await send_with_animation(client, jid, full_text, None, None, None, f"#{count}")
+                if success:
+                    console.print(f"[bold bright_green]✅ #{count} DELIVERED[/bold bright_green]")
+                else:
+                    failed += 1
+                    console.print(f"[bold bright_red]❌ #{count} FAILED[/bold bright_red]")
 
-                # ✅ UPTIME + START DAY + TODAY (No SENT/FAILED/TOTAL)
-                print_uptime_and_days()
+                console.print(f"[dim bright_cyan]📊 SENT: {count - failed} | FAILED: {failed} | TOTAL: {count}[/dim bright_cyan]")
                 sline()
 
                 if speed > 0:
@@ -734,54 +702,54 @@ async def send_payload_once(client, jid, target_name, header, payload, last, spe
             print()
             dline()
             console.print(make_menu_panel(
-                "[bold bright_yellow]⏹ SENDING STOPPED[/bold bright_yellow]",
+                f"[bold bright_yellow]⏹ SENDING STOPPED[/bold bright_yellow]\n"
+                f"[bright_cyan]SENT:[/bright_cyan] [bold bright_green]{count - failed}[/bold bright_green] | "
+                f"[bright_cyan]FAILED:[/bright_cyan] [bold bright_red]{failed}[/bold bright_red] | "
+                f"[bright_cyan]TOTAL:[/bright_cyan] [bold bright_white]{count}[/bold bright_white]",
                 border_style="bright_yellow", title="SUMMARY"))
-            print_uptime_and_days()
             dline()
     else:
         full_text = build_caption(header, '', last)
         console.print(f"[bold bright_yellow]📤 SENDING MEDIA → {target_name}[/bold bright_yellow]")
-        await send_with_animation(client, jid, full_text,
-                                  payload.get('path'), payload.get('type'), payload.get('mime'), "MEDIA")
-        print_uptime_and_days()
+        success = await send_with_animation(client, jid, full_text,
+                                            payload.get('path'), payload.get('type'), payload.get('mime'), "MEDIA")
+        if success:
+            console.print(f"[bold bright_green]✅ MEDIA DELIVERED[/bold bright_green]")
+        else:
+            console.print(f"[bold bright_red]❌ MEDIA FAILED[/bold bright_red]")
         sline()
 
 # ============================================================
-# 12. STYLISH MAIN MENU (ONLY 2 OPTIONS)
+# 12. STYLISH MAIN MENU — ONLY 2 OPTIONS
 # ============================================================
-def show_stylish_main_menu():
-    dline()
-    grid = Table.grid(padding=(0, 2))
-    grid.add_column(justify="center")
-    grid.add_row("[bold bright_yellow]⚡ NADEEM WHATSAPP BULK SENDER ⚡[/bold bright_yellow]")
-    grid.add_row("[dim bright_cyan]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[/dim bright_cyan]")
-    grid.add_row("[bold bright_green]1.[/bold bright_green]  [bold bright_white]📤 SEND TO TARGET NUMBER[/bold bright_white]")
-    grid.add_row("")
-    grid.add_row("[bold bright_green]2.[/bold bright_green]  [bold bright_white]👥 SELECT GROUP[/bold bright_white]")
-
-    panel = Panel(
-        Align.center(grid),
-        title="[bold bright_yellow]✦ MAIN MENU ✦[/bold bright_yellow]",
-        subtitle="[dim bright_cyan]ENTER 1 OR 2[/dim bright_cyan]",
-        border_style="bright_magenta",
-        padding=(1, 4),
-        width=MENU_WIDTH,
-        expand=False
+def build_stylish_menu():
+    return (
+        "\n"
+        "[bold bright_magenta]  ⚡ NADEEM WHATSAPP SENDER ⚡[/bold bright_magenta]\n"
+        "\n"
+        "[bright_cyan]  ┌─────────────────────────────────────────[/bright_cyan]\n"
+        "[bright_cyan]  │[/bright_cyan] [bold bright_green]1.[/bold bright_green] [bold bright_white]📤  SEND TO TARGET NUMBER[/bold bright_white]\n"
+        "[bright_cyan]  │[/bright_cyan]    [dim bright_white]Direct message to any number[/dim bright_white]\n"
+        "[bright_cyan]  ├─────────────────────────────────────────[/bright_cyan]\n"
+        "[bright_cyan]  │[/bright_cyan] [bold bright_green]2.[/bold bright_green] [bold bright_white]👥  SELECT GROUP[/bold bright_white]\n"
+        "[bright_cyan]  │[/bright_cyan]    [dim bright_white]Send to a WhatsApp group[/dim bright_white]\n"
+        "[bright_cyan]  └─────────────────────────────────────────[/bright_cyan]\n"
+        "\n"
+        "[dim bright_yellow]  💡 Type 'q' or Ctrl+C to exit[/dim bright_yellow]\n"
     )
-    console.print(panel)
-    dline()
-    print_uptime_and_days()
-    dline()
 
-# ============================================================
-# 13. MAIN MENU LOOP
-# ============================================================
 async def main_menu(client, live_groups, phone_number, already_paired):
     while True:
-        show_stylish_main_menu()
-        choice = console.input("[bold bright_green]➤ SELECT OPTION (1/2): [/bold bright_green]").strip()
+        dline()
+        console.print(Panel(build_stylish_menu(),
+                            border_style="bright_magenta",
+                            title="[bold bright_yellow]⚡ MAIN MENU ⚡[/bold bright_yellow]",
+                            padding=(1, 2), expand=False))
+        sline()
+        choice = console.input("[bold bright_green]➤ SELECT OPTION: [/bold bright_green]").strip().lower()
         sline()
 
+        # ---------- OPTION 1: SEND TO TARGET NUMBER ----------
         if choice == "1":
             target = ask_target_number()
             header = ask_header_name()
@@ -789,9 +757,9 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             speed = ask_speed()
             last = ask_last_name()
             jid = f"{target}@s.whatsapp.net"
-
             await send_payload_once(client, jid, target, header, payload, last, speed)
 
+        # ---------- OPTION 2: SELECT GROUP ----------
         elif choice == "2":
             console.print("⏳ FETCHING ALL WHATSAPP GROUPS...")
             neon_spinner("LOADING GROUPS", 1.2)
@@ -828,15 +796,20 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             payload = load_message_payload()
             speed = ask_speed()
             last = ask_last_name()
-
             await send_payload_once(client, selected["id"], selected["name"], header, payload, last, speed)
 
+        # ---------- QUIT ----------
+        elif choice == "q":
+            console.print("[bold bright_yellow]👋 EXITING... GOODBYE NADEEM![/bold bright_yellow]")
+            dline()
+            break
+
         else:
-            console.print("[bold bright_red]❌ INVALID OPTION. SIRF 1 YA 2 SELECT KAREIN.[/bold bright_red]")
+            console.print("[bold bright_red]❌ INVALID OPTION. CHOOSE 1 OR 2 (q to quit).[/bold bright_red]")
             sline()
 
 # ============================================================
-# 14. MAIN
+# 13. MAIN
 # ============================================================
 async def main():
     show_logo()
