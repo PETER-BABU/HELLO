@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-NADEEM WHATSAPP PAIRING & BULK SENDER — FINAL ULTIMATE EDITION v3
+NADEEM WHATSAPP PAIRING & BULK SENDER — FINAL ULTIMATE EDITION v4
 UPDATES:
   ✅ HEADER + MESSAGE + LAST NAME — EK HI LINE ME DISPLAY + SEND
   ✅ TEXT FILE KHATAM HO TO LOOP — NEVER STOPS, RESTARTS FROM SAME FILE
   ✅ PAIRING CODE BOX / SOCKET LINK BOX REMOVED
   ✅ "YOUR WHATSAPP CONNECT SUCCESSFUL" MESSAGE ADDED
-  ✅ FILE SELECTION SHOWS "TXT. FILE UPLOAD SUCCESSFUL" (NO BOX)
+  ✅ FILE UPLOAD SUCCESSFUL HONE PAR BROWSER BOX (NAME | TYPE/SIZE) CLEAR HO JATA HAI
   ✅ EVERY MESSAGE SENT WITH ANIMATION
   ✅ STYLISH MAIN MENU — ONLY 2 OPTIONS (TARGET NUMBER + SELECT GROUP)
 """
@@ -88,7 +88,6 @@ def make_table(title, columns, rows, width=None):
     return table
 
 def clear_last_lines(n):
-    """Move cursor up N lines and clear them."""
     try:
         sys.stdout.write(f"\033[{n}F")
         sys.stdout.write("\033[J")
@@ -116,7 +115,7 @@ RAINBOW = [
 ]
 
 def show_logo():
-    os.system("clear")
+    console.clear()
     print()
     for line, color in zip(NADEEM_LOGO, RAINBOW):
         for ch in line:
@@ -160,7 +159,6 @@ def neon_spinner(msg, dur=1.2):
     sline()
 
 async def send_with_animation(client, jid, full_text, media_path, media_type, mime, tag=""):
-    """Send message with animated spinner."""
     spin = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
     for i in range(8):
         sys.stdout.write(f"\r{Fore.LIGHTCYAN_EX}{spin[i % 10]}  SENDING {tag}...{Style.RESET_ALL}")
@@ -379,10 +377,9 @@ def pick_file_termux(desc="ENTER MESSAGE FILE"):
                 path = norm
 
         if path and os.path.isfile(path):
-            if mode == "direct":
-                clear_last_lines(3)
+            # ✅ Browser / prompt lines ko clear kar dete hain taaki sirf success message dikhe
+            console.clear()
             ftype, _ = detect_file_type(path)
-            # ✅ NO BOX — show clean "TXT. FILE UPLOAD SUCCESSFUL" style message
             type_labels = {
                 "text": "TXT.", "image": "IMAGE", "video": "VIDEO",
                 "audio": "AUDIO", "document": "DOC"
@@ -419,7 +416,6 @@ def load_message_payload():
     if not mime:
         mime = {"image": "image/jpeg", "video": "video/mp4", "audio": "audio/mpeg"}.get(ftype, "application/octet-stream")
 
-    # ✅ Already showed "FILE UPLOAD SUCCESSFUL" in pick_file_termux — no duplicate box
     return {'lines': [], 'body': '', 'path': path, 'type': ftype,
             'mime': mime, 'filename': os.path.basename(path)}
 
@@ -620,7 +616,6 @@ async def fetch_groups_smart(client, live_groups):
 # 10. CORE SEND + CAPTION (ONE LINE)
 # ============================================================
 def build_caption(header, body, last):
-    """✅ ONE-LINE caption: header + body + last joined by space."""
     parts = [p for p in (header, body, last) if p]
     return " ".join(parts)
 
@@ -665,11 +660,6 @@ async def send_message_raw(client, jid, full_text, media_path, media_type, mime)
 # 11. INFINITE SEND LOOP
 # ============================================================
 async def send_payload_once(client, jid, target_name, header, payload, last, speed):
-    """
-    ✅ INFINITE LOOP: text lines cycle forever. Never stops until Ctrl+C.
-    ✅ ONE-LINE display: header | message | last
-    ✅ ANIMATION on every send.
-    """
     lines = payload.get('lines', [])
     if lines:
         line_idx = 0
@@ -749,7 +739,6 @@ async def main_menu(client, live_groups, phone_number, already_paired):
         choice = console.input("[bold bright_green]➤ SELECT OPTION: [/bold bright_green]").strip().lower()
         sline()
 
-        # ---------- OPTION 1: SEND TO TARGET NUMBER ----------
         if choice == "1":
             target = ask_target_number()
             header = ask_header_name()
@@ -759,7 +748,6 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             jid = f"{target}@s.whatsapp.net"
             await send_payload_once(client, jid, target, header, payload, last, speed)
 
-        # ---------- OPTION 2: SELECT GROUP ----------
         elif choice == "2":
             console.print("⏳ FETCHING ALL WHATSAPP GROUPS...")
             neon_spinner("LOADING GROUPS", 1.2)
@@ -798,7 +786,6 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             last = ask_last_name()
             await send_payload_once(client, selected["id"], selected["name"], header, payload, last, speed)
 
-        # ---------- QUIT ----------
         elif choice == "q":
             console.print("[bold bright_yellow]👋 EXITING... GOODBYE NADEEM![/bold bright_yellow]")
             dline()
