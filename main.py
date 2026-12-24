@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-NADEEM WHATSAPP PAIRING & BULK SENDER — FINAL ULTIMATE EDITION (UPDATED)
-UPDATES:
-  ✅ HEADER + MESSAGE + LAST NAME => ONE SINGLE LINE (DISPLAY & SENDING)
-  ✅ FILE END => NEVER STOPS, CYCLES FOREVER FROM SAME FILE
-  ✅ PAIRING CODE / SOCKET LINK / KEEP TERMINAL OPEN BOXES CLEARED AFTER CONNECT
-  ✅ FILE SELECTION => ONLY SELECTED FILENAME DISPLAYED (NO SELECT FILE / MEDIA BOX)
-  ✅ MAIN MENU => ONLY 2 OPTIONS (1: SEND TO TARGET NUMBER, 2: SELECT GROUP)
-  ✅ AFTER SPEED ENTRY => 1 SECOND -> MAIN MENU (BACKGROUND CONTINUOUS SENDING)
+NADEEM WHATSAPP PAIRING & BULK SENDER — UPDATED EDITION
 """
 
 import subprocess, sys, os, time, asyncio, mimetypes, shutil
@@ -61,21 +54,11 @@ LINE = "─" * BOX_WIDTH
 DLINE = "═" * BOX_WIDTH
 DEFAULT_EMOJI_FILE = "/storage/emulated/0/TESTING EMOJI FILE.txt"
 
-BG_TASKS = []
-
 def sline():
     console.print(f"[dim bright_cyan]{LINE}[/dim bright_cyan]")
 
 def dline():
     console.print(f"[bold bright_magenta]{DLINE}[/bold bright_magenta]")
-
-def clear_screen():
-    try:
-        os.system("clear" if os.name != "nt" else "cls")
-        sys.stdout.write("\033[H\033[2J\033[3J")
-        sys.stdout.flush()
-    except Exception:
-        pass
 
 def make_panel(content, border_style="bright_cyan", title=None, width=None):
     return Panel(content,
@@ -87,7 +70,7 @@ def make_menu_panel(content, border_style="bright_magenta", title=None):
     return make_panel(content, border_style=border_style, title=title, width=MENU_WIDTH)
 
 def make_table(title, columns, rows, width=None):
-    table = Table(title=f"[bold bright_yellow]{title}[/bold bright_yellow]" if title else None,
+    table = Table(title=f"[bold bright_yellow]{title}[/bold bright_yellow]",
                   show_header=True, header_style="bold bright_magenta",
                   border_style="bright_cyan", width=width or BOX_WIDTH, expand=False)
     for col_name, style in columns:
@@ -98,24 +81,26 @@ def make_table(title, columns, rows, width=None):
 
 def clear_last_lines(n):
     try:
-        sys.stdout.write(f"\033[{n}F")
-        sys.stdout.write("\033[J")
+        sys.stdout.write(f"\033[{n}F\033[J")
         sys.stdout.flush()
     except Exception:
         pass
+
+def clear_screen_clean():
+    os.system("clear")
 
 # ============================================================
 # 3. LOGO
 # ============================================================
 NADEEM_LOGO = [
-    r" _        _______      ______   _______      _______  _______ ",
-    r"( (    /|(  ___  )    (  __  \ (  ____ \    (  ____ \(       )",
-    r"|  \  ( || (   ) |    | (  \  )| (    \/    | (    \/| () () |",
-    r"|   \ | || (___) |    | |   ) || (__        | (__    | || || |",
-    r"| (\ \) ||  ___  |    | |   | ||  __)       |  __)   | |(_)| |",
-    r"| | \   || (   ) |    | |   ) || (          | (      | |   | |",
-    r"| )  \  || )   ( |    | (__/  )| (____/\    | (____/\| )   ( |",
-    r"|/    )_)|/     \|    (______/ (_______/    (_______/|/     \|",
+    r" _          _______       ______   _______       _______    _______ ",
+    r"( (    /|  (  ___  )     (  __  \ (  ____ \     (  ____ \  (       )",
+    r"|  \  ( |  | (   ) |     | (  \  )| (    \/     | (    \/  | () () |",
+    r"|   \ | |  | (___) |     | |   ) || (__         | (__      | || || |",
+    r"| (\ \) |  |  ___  |     | |   | ||  __)        |  __)     | |(_)| |",
+    r"| | \   |  | (   ) |     | |   ) || (           | (        | |   | |",
+    r"| )  \  |  | )   ( |     | (__/  )| (____/\     | (____/\  | )   ( |",
+    r"|/    )_)  |/     \|     (______/ (_______/     (_______/  |/     \|",
 ]
 
 RAINBOW = [
@@ -124,13 +109,13 @@ RAINBOW = [
 ]
 
 def show_logo():
-    clear_screen()
+    clear_screen_clean()
     print()
     for line, color in zip(NADEEM_LOGO, RAINBOW):
         for ch in line:
             sys.stdout.write(color + Style.BRIGHT + ch + Style.RESET_ALL)
             sys.stdout.flush()
-            time.sleep(0.0005)
+            time.sleep(0.0006)
         print()
     print()
     console.print(Align.center(Text("⚡ WHATSAPP PAIRING & BULK SENDER ⚡", style="bold bright_magenta")))
@@ -167,31 +152,6 @@ def neon_spinner(msg, dur=1.2):
     console.print(f"[bold bright_green]✅ {msg} DONE.[/bold bright_green]")
     sline()
 
-def flash_success(msg, times=2):
-    for _ in range(times):
-        sys.stdout.write(f"\r{Fore.LIGHTGREEN_EX}{Style.BRIGHT}✦ {msg} ✦{Style.RESET_ALL}")
-        sys.stdout.flush()
-        time.sleep(0.1)
-        sys.stdout.write("\r" + " " * (len(msg) + 10) + "\r")
-        sys.stdout.flush()
-        time.sleep(0.05)
-    console.print(f"[bold bright_green]✦ {msg} ✦[/bold bright_green]")
-
-def wave_animation(msg, dur=1.2):
-    msg = msg.upper()
-    chars = "▁▂▃▄▅▆▇█▇▆▅▄▃▂▁"
-    end = time.time() + dur
-    i = 0
-    while time.time() < end:
-        wave = "".join(chars[(i + j) % len(chars)] for j in range(12))
-        sys.stdout.write(f"\r{Fore.LIGHTMAGENTA_EX}{wave}{Style.RESET_ALL} {Fore.LIGHTYELLOW_EX}{msg}{Style.RESET_ALL}")
-        sys.stdout.flush()
-        i += 1
-        time.sleep(0.07)
-    sys.stdout.write("\r" + " " * (len(msg) + 16) + "\r")
-    console.print(f"[bold bright_green]✅ {msg} DONE.[/bold bright_green]")
-    sline()
-
 # ============================================================
 # 5. INPUT HELPERS
 # ============================================================
@@ -204,20 +164,16 @@ def get_phone():
     while True:
         num = console.input("[bold bright_green]➤ NUMBER: [/bold bright_green]").strip()
         if num.isdigit() and len(num) >= 10:
-            sline()
-            return num
-        console.print("[bold red]❌ INVALID. DIGITS ONLY (10+).[/bold red]")
-        sline()
+            sline(); return num
+        console.print("[bold red]❌ INVALID. DIGITS ONLY (10+).[/bold red]"); sline()
 
 def ask_header_name():
     v = console.input("[bold bright_yellow]➤ HEADER NAME: [/bold bright_yellow]").strip()
-    sline()
-    return v
+    sline(); return v
 
 def ask_last_name():
     v = console.input("[bold bright_yellow]➤ LAST NAME / FOOTER: [/bold bright_yellow]").strip()
-    sline()
-    return v
+    sline(); return v
 
 def ask_speed():
     while True:
@@ -225,25 +181,21 @@ def ask_speed():
         try:
             s = float(v)
             if s >= 0:
-                sline()
-                return s
+                sline(); return s
         except ValueError:
             pass
-        console.print("[bold red]❌ INVALID. ENTER NUMBER >= 0.[/bold red]")
-        sline()
+        console.print("[bold red]❌ INVALID. ENTER NUMBER >= 0.[/bold red]"); sline()
 
 def ask_target_number():
     while True:
         num = console.input("[bold bright_green]➤ TARGET NUMBER: [/bold bright_green]").strip()
         num = "".join(c for c in num if c.isdigit())
         if len(num) >= 10:
-            sline()
-            return num
-        console.print("[bold red]❌ INVALID. DIGITS ONLY (10+).[/bold red]")
-        sline()
+            sline(); return num
+        console.print("[bold red]❌ INVALID. DIGITS ONLY (10+).[/bold red]"); sline()
 
 # ============================================================
-# 6. FILE PICKER — ONLY FILENAME SHOWN
+# 6. FILE PICKER — SIRF FILENAME SHOWN, NO TABLE BOX
 # ============================================================
 def normalize_android_path(path):
     p = path.strip().strip('"').strip("'")
@@ -301,86 +253,45 @@ def detect_file_type(path):
         pass
     return "document", ext or ".bin"
 
-def browse_files_in_termux(start_dir=None):
-    candidates = [
-        start_dir, "/storage/emulated/0",
-        os.path.expanduser("~/storage/downloads"), "/sdcard/Download",
-        "/sdcard/WhatsApp/Media/WhatsApp Images",
-        "/sdcard/WhatsApp/Media/WhatsApp Documents",
-        "/sdcard/Pictures", "/sdcard/Movies", os.path.expanduser("~")
-    ]
+def browse_files_silent(start_dir=None):
+    """Silent file finder without printing a table box."""
+    candidates = [start_dir, "/storage/emulated/0",
+                  os.path.expanduser("~/storage/downloads"), "/sdcard/Download",
+                  os.path.expanduser("~")]
     cur = next((c for c in candidates if c and os.path.isdir(c)), os.getcwd())
-    while True:
-        sline()
-        console.print(f"[bold bright_cyan]📂 BROWSER: {cur}[/bold bright_cyan]")
-        try:
-            entries = sorted(os.listdir(cur))
-        except Exception:
-            entries = []
-        dirs = [e for e in entries if os.path.isdir(os.path.join(cur, e)) and not e.startswith(".")]
-        files = [e for e in entries if os.path.isfile(os.path.join(cur, e)) and not e.startswith(".")]
-        rows, items = [], []
-        if cur != "/":
-            rows.append(("0", "..", "UP"))
-            items.append(("dir", os.path.dirname(cur)))
-        for d in dirs[:30]:
-            rows.append((str(len(items)), d[:28], "FOLDER"))
-            items.append(("dir", os.path.join(cur, d)))
-        for fn in files[:40]:
+    try:
+        for fn in sorted(os.listdir(cur)):
             full = os.path.join(cur, fn)
-            sz = os.path.getsize(full)
-            rows.append((str(len(items)), fn[:28], f"{sz // 1024} KB"))
-            items.append(("file", full))
-        if not rows:
-            console.print("[bold yellow]⚠ FOLDER EMPTY.[/bold yellow]")
-            sline()
-            nxt = normalize_android_path(console.input("[bold yellow]➤ PATH (OR 'q'): [/bold yellow]"))
-            if nxt.lower() == "q":
-                return None
-            if os.path.isdir(nxt):
-                cur = nxt
-            continue
-        console.print(make_table("BROWSE FILES",
-                                 [("#", "dim"), ("NAME", "bright_cyan"), ("TYPE/SIZE", "bright_green")], rows))
-        sline()
-        sel = console.input("[bold bright_green]➤ SELECT # (OR 'q'): [/bold bright_green]").strip()
-        if sel.lower() == "q":
-            return None
-        if sel.isdigit():
-            idx = int(sel)
-            if 0 <= idx < len(items):
-                kind, path = items[idx]
-                if kind == "dir":
-                    cur = path
-                else:
-                    return path
+            if os.path.isfile(full) and not fn.startswith("."):
+                return full
+    except Exception:
+        pass
+    return None
 
 def _android_picker():
     if not (os.path.exists("/data/data/com.termux") and shutil.which("termux-storage-get")):
-        console.print("[bold yellow]⚠ ANDROID PICKER NOT AVAILABLE.[/bold yellow]")
         return None
     temp_path = os.path.join(os.getcwd(), f"picked_{int(time.time())}.bin")
     try:
-        console.print("[dim]📱 OPENING ANDROID PICKER...[/dim]")
         proc = subprocess.run(["termux-storage-get", temp_path], timeout=180)
         if proc.returncode == 0 and os.path.isfile(temp_path) and os.path.getsize(temp_path) > 0:
-            ftype, ext = detect_file_type(temp_path)
+            _, ext = detect_file_type(temp_path)
             new_path = os.path.join(os.getcwd(), f"picked_{int(time.time())}{ext}")
             try:
                 os.rename(temp_path, new_path)
             except Exception:
                 new_path = temp_path
             return new_path
-        console.print("[bold yellow]⚠ NO FILE SELECTED.[/bold yellow]")
-    except Exception as e:
-        console.print(f"[bold yellow]⚠ PICKER ERROR: {e}[/bold yellow]")
+    except Exception:
+        pass
     return None
 
 def pick_file_termux(desc="ENTER MESSAGE FILE"):
+    """Select hone par sirf file name dikhata hai."""
     while True:
         console.print(f"[bold bright_yellow]📂 {desc.upper()}[/bold bright_yellow]")
         console.print(f"[dim bright_cyan]DEFAULT: {DEFAULT_EMOJI_FILE}[/dim bright_cyan]")
-        raw = console.input("[bold bright_green]➤ FILE (ENTER=DEFAULT, P=PICKER, B=BROWSER): [/bold bright_green]").strip()
+        raw = console.input("[bold bright_green]➤ FILE (ENTER=DEFAULT, P=PICKER, B=AUTO): [/bold bright_green]").strip()
 
         path = None
         if raw == "":
@@ -389,21 +300,17 @@ def pick_file_termux(desc="ENTER MESSAGE FILE"):
         elif raw.lower() == "p":
             path = _android_picker()
         elif raw.lower() == "b":
-            path = browse_files_in_termux()
+            path = browse_files_silent()
         else:
             norm = normalize_android_path(raw)
             if os.path.isfile(norm):
                 path = norm
 
+        clear_last_lines(3)
         if path and os.path.isfile(path):
-            # ✅ CLEAR EVERYTHING SO ONLY SELECTED FILE NAME IS SHOWN (NO SELECT FILE / MEDIA BOX)
-            clear_screen()
-            ftype, _ = detect_file_type(path)
-            console.print(f"[bold bright_green]✅ FILE:[/bold bright_green] [bright_white]{os.path.basename(path)}[/bright_white] [dim]({ftype.upper()})[/dim]")
-            sline()
+            console.print(f"[bold bright_green]✅ FILE:[/bold bright_green] [bright_white]{os.path.basename(path)}[/bright_white]")
             return path
 
-        clear_last_lines(3)
         console.print("[bold bright_red]❌ FILE NOT FOUND. TRY AGAIN.[/bold bright_red]")
 
 def load_message_payload():
@@ -417,7 +324,6 @@ def load_message_payload():
             lines = [l.strip() for l in content.splitlines() if l.strip()]
             if not lines:
                 lines = [content.strip()] if content.strip() else ["(EMPTY FILE)"]
-            console.print(f"[dim bright_cyan]📄 {len(lines)} LINES LOADED[/dim bright_cyan]")
             sline()
             return {'lines': lines, 'body': '', 'path': None, 'type': 'text',
                     'mime': None, 'filename': os.path.basename(path)}
@@ -428,7 +334,7 @@ def load_message_payload():
     mime = mimetypes.guess_type(path)[0]
     if not mime:
         mime = {"image": "image/jpeg", "video": "video/mp4", "audio": "audio/mpeg"}.get(ftype, "application/octet-stream")
-
+    sline()
     return {'lines': [], 'body': '', 'path': path, 'type': ftype,
             'mime': mime, 'filename': os.path.basename(path)}
 
@@ -492,14 +398,10 @@ def extract_groups_from_client(client):
     return list(groups.values())
 
 # ============================================================
-# 8. PAIRING & CONNECTION
+# 8. PAIRING & CONNECTION (CLEAN AFTER CONNECT)
 # ============================================================
 async def connect_whatsapp(phone_number=None):
     from pyleys import Devices, SocketConfig, make_wa_client
-
-    console.print(make_menu_panel("[bold bright_cyan]🔗 CONNECTING TO WHATSAPP...[/bold bright_cyan]",
-                                  border_style="bright_blue", title="SOCKET LINK"))
-    wave_animation("CONNECTING TO WHATSAPP", 1.4)
 
     auth_dir = "./nadeem_auth"
     os.makedirs(auth_dir, exist_ok=True)
@@ -515,6 +417,7 @@ async def connect_whatsapp(phone_number=None):
     live_groups = {}
     code_lock = asyncio.Lock()
     code_sent = False
+    pairing_lines_printed = 0
 
     def add_live_groups(items):
         if not items:
@@ -534,44 +437,27 @@ async def connect_whatsapp(phone_number=None):
             pass
 
     async def request_code_once():
-        nonlocal code_sent
+        nonlocal code_sent, pairing_lines_printed
         async with code_lock:
             if code_sent or already_paired or not phone_number:
                 return
             code_sent = True
             try:
-                console.print("[bold bright_yellow]⏳ REQUESTING PAIRING CODE...[/bold bright_yellow]")
-                sline()
                 code = await client.request_pairing_code(phone_number)
                 if code and str(code).lower() != "none":
-                    dline()
-                    console.print(make_panel(
-                        f"[bold bright_green]✅ YOUR PAIRING CODE[/bold bright_green]\n\n"
-                        f"[bold white on blue]    {str(code).upper()}    [/bold white on blue]\n\n"
-                        f"[dim]WHATSAPP → LINKED DEVICES → LINK WITH PHONE NUMBER[/dim]",
-                        border_style="bright_green", title="PAIRING CODE"))
-                    dline()
-                    console.print("[bold bright_magenta]⚠ KEEP TERMINAL OPEN![/bold bright_magenta]")
-                    sline()
+                    console.print(f"[bold bright_green]PAIRING CODE:[/bold bright_green] [bold white on blue] {str(code).upper()} [/bold white on blue]")
+                    pairing_lines_printed = 1
                 else:
-                    console.print("[bold red]❌ CODE WAS NONE. RETRYING...[/bold red]")
-                    sline()
                     code_sent = False
             except Exception as e:
                 console.print(f"[bold red]❌ PAIRING FAILED: {e}[/bold red]")
-                sline()
                 code_sent = False
 
     async def on_update(update):
         conn = getattr(update, "connection", None)
-        if conn:
-            console.print(f"🔗 CONNECTION: [bold bright_cyan]{str(conn).upper()}[/bold bright_cyan]")
         if conn == "open":
-            if not already_paired:
-                flash_success("PAIRING SUCCESSFUL! SESSION SAVED.", times=2)
-            else:
-                flash_success("CONNECTED (SESSION LOADED)!", times=2)
-            dline()
+            if pairing_lines_printed:
+                clear_last_lines(pairing_lines_printed)
             paired.set()
         qr = getattr(update, "qr", None)
         if qr and not already_paired and not code_sent:
@@ -593,8 +479,8 @@ async def connect_whatsapp(phone_number=None):
         console.print("[bold red]❌ CONNECTION TIMED OUT.[/bold red]")
         return None, {}
 
-    console.print("[dim]⏳ SYNCING CHATS & GROUPS...[/dim]")
     await asyncio.sleep(4)
+    clear_screen_clean()
     return client, live_groups
 
 # ============================================================
@@ -608,7 +494,6 @@ async def fetch_groups_smart(client, live_groups):
             fn = getattr(client, attr, None)
             if callable(fn):
                 try:
-                    console.print(f"[dim]🔍 TRYING CLIENT.{attr.upper()}()...[/dim]")
                     res = fn()
                     if asyncio.iscoroutine(res):
                         res = await asyncio.wait_for(res, timeout=15)
@@ -625,37 +510,25 @@ async def fetch_groups_smart(client, live_groups):
                                     groups[gid] = {"id": gid, "name": gname}
                         if groups:
                             return list(groups.values())
-                except Exception as e:
-                    console.print(f"[dim]⚠ {attr.upper()} FAILED: {e}[/dim]")
+                except Exception:
+                    pass
     for g in extract_groups_from_client(client):
         groups[g["id"]] = g
     if groups:
         return list(groups.values())
-    console.print("[dim]⏳ WAITING 8s FOR SYNC...[/dim]")
-    await asyncio.sleep(8)
+    await asyncio.sleep(6)
     for g in extract_groups_from_client(client):
         groups[g["id"]] = g
     return list(groups.values())
 
 # ============================================================
-# 10. CORE SEND — ONE SINGLE LINE (HEADER + MSG + LAST)
+# 10. CORE SEND — HEADER + LAST EK HI LINE MEIN
 # ============================================================
 def build_caption(header, body, last):
-    """All parts joined into ONE SINGLE LINE."""
-    parts = []
-    for p in (header, body, last):
-        if p is not None:
-            s = " ".join(str(p).splitlines()).strip()
-            if s:
-                parts.append(s)
-    return " ".join(parts)
-
-def log_error(msg):
-    try:
-        with open("nadeem_errors.log", "a", encoding="utf-8") as f:
-            f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n")
-    except Exception:
-        pass
+    header_last_line = " ".join(p for p in (header, last) if p).strip()
+    if body and header_last_line:
+        return f"{header_last_line}\n{body}"
+    return header_last_line or body or ""
 
 async def send_message_raw(client, jid, full_text, media_path, media_type, mime):
     try:
@@ -691,92 +564,85 @@ async def send_message_raw(client, jid, full_text, media_path, media_type, mime)
                 else:
                     raise
         return True
-    except asyncio.CancelledError:
-        raise
-    except Exception as e:
-        log_error(f"SEND FAIL {jid}: {e}")
+    except Exception:
         return False
 
 # ============================================================
-# 11. BACKGROUND CONTINUOUS SENDER — CYCLES FOREVER
+# 11. INFINITE CYCLING SEND LOOP (KHATAM HONE PAR FIR SE SHURU)
 # ============================================================
-async def start_background_send(client, jid, target_name, header, last, payload, speed):
-    async def _worker():
-        lines = payload.get("lines", [])
-        total_lines = len(lines)
-        line_idx = 0
+async def send_payload_loop(client, jid, target_name, header, payload, last, speed):
+    lines = payload.get('lines', [])
+    total_lines = len(lines)
+    count = 0
+    sent = 0
+    failed = 0
 
+    header_last_line = " ".join(p for p in (header, last) if p).strip()
+    console.print(f"[bold bright_cyan]HEADER / LAST:[/bold bright_cyan] [bright_white]{header_last_line or '(none)'}[/bright_white]")
+    console.print("[bold bright_yellow]⏹ CTRL+C TO STOP[/bold bright_yellow]")
+    sline()
+
+    try:
         while True:
-            try:
-                if total_lines > 0:
-                    current_body = lines[line_idx % total_lines]
-                    line_idx += 1
-                else:
-                    current_body = ""
+            count += 1
+            if total_lines > 0:
+                current_body = lines[(count - 1) % total_lines]
+                line_num = ((count - 1) % total_lines) + 1
+            else:
+                current_body = ""
+                line_num = 1
 
-                # ✅ ONE SINGLE LINE: HEADER + MESSAGE + LAST
-                full_text = build_caption(header, current_body, last)
+            full_text = build_caption(header, current_body, last)
+            console.print(f"[bold bright_yellow]📤 SENDING #{count} (LINE {line_num}/{max(total_lines,1)}) → {target_name}[/bold bright_yellow]")
 
-                await send_message_raw(
-                    client, jid, full_text,
-                    payload.get("path"), payload.get("type"), payload.get("mime")
-                )
+            ok = await send_message_raw(
+                client, jid, full_text,
+                payload.get('path'), payload.get('type'), payload.get('mime')
+            )
+            if ok:
+                sent += 1
+                console.print(f"[bold bright_green]✅ DELIVERED #{count}[/bold bright_green]")
+            else:
+                failed += 1
+                console.print(f"[bold bright_red]❌ FAILED #{count}[/bold bright_red]")
 
-                if speed > 0:
-                    await asyncio.sleep(speed)
-                else:
-                    await asyncio.sleep(0.5)
-
-            except asyncio.CancelledError:
-                break
-            except Exception as e:
-                log_error(f"BG WORKER ERROR: {e}")
-                await asyncio.sleep(1)
-
-    task = asyncio.create_task(_worker())
-    BG_TASKS.append(task)
-    return task
+            if speed > 0:
+                await asyncio.sleep(speed)
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        print()
+        console.print(f"[bold bright_yellow]⏹ STOPPED | SENT: {sent} | FAILED: {failed} | TOTAL: {count}[/bold bright_yellow]")
+        sline()
 
 # ============================================================
-# 12. MAIN MENU — ONLY 2 OPTIONS
+# 12. MAIN MENU — SIRF 2 OPTIONS
 # ============================================================
 async def main_menu(client, live_groups):
     while True:
-        clear_screen()
         dline()
         console.print(make_menu_panel(
             "[bold bright_cyan]1.[/bold bright_cyan] SEND TO TARGET NUMBER\n"
             "[bold bright_cyan]2.[/bold bright_cyan] SELECT GROUP",
-            border_style="bright_magenta", title="MAIN MENU • SPORTS EDITION"))
+            border_style="bright_magenta", title="MAIN MENU"))
         sline()
-        choice = console.input("[bold bright_green]➤ SELECT OPTION: [/bold bright_green]").strip()
+        choice = console.input("[bold bright_green]➤ SELECT OPTION (1-2): [/bold bright_green]").strip()
         sline()
 
         if choice == "1":
             target = ask_target_number()
             header = ask_header_name()
+            last = ask_last_name()
             payload = load_message_payload()
             speed = ask_speed()
-            last = ask_last_name()
             jid = f"{target}@s.whatsapp.net"
-
-            # Show one-line preview format
-            console.print(f"[dim bright_cyan]✦ ONE-LINE FORMAT: {header} <MESSAGE> {last}[/dim bright_cyan]")
-            await start_background_send(client, jid, target, header, last, payload, speed)
-
-            # ✅ 1 SECOND -> MAIN MENU
-            await asyncio.sleep(1.0)
+            await send_payload_loop(client, jid, target, header, payload, last, speed)
 
         elif choice == "2":
-            console.print("⏳ FETCHING ALL WHATSAPP GROUPS...")
-            wave_animation("LOADING GROUPS", 1.1)
+            neon_spinner("LOADING GROUPS", 1.0)
             groups = await fetch_groups_smart(client, live_groups)
             if not groups:
                 console.print("[bold red]❌ NO GROUPS FOUND.[/bold red]")
                 sline()
-                await asyncio.sleep(1.5)
                 continue
-
             rows = [(str(i), g["name"][:24], g["id"][:28]) for i, g in enumerate(groups, 1)]
             console.print(make_table("YOUR WHATSAPP GROUPS",
                                      [("#", "dim"), ("GROUP NAME", "bright_cyan"), ("GROUP UID", "bright_green")], rows))
@@ -799,67 +665,39 @@ async def main_menu(client, live_groups):
                     console.print("[bold bright_red]❌ INVALID SELECTION.[/bold bright_red]")
                     sline()
 
-            console.print(f"[bold bright_green]✅ GROUP: {selected['name']}[/bold bright_green]")
-            sline()
             header = ask_header_name()
+            last = ask_last_name()
             payload = load_message_payload()
             speed = ask_speed()
-            last = ask_last_name()
-
-            console.print(f"[dim bright_cyan]✦ ONE-LINE FORMAT: {header} <MESSAGE> {last}[/dim bright_cyan]")
-            await start_background_send(client, selected["id"], selected["name"], header, last, payload, speed)
-
-            # ✅ 1 SECOND -> MAIN MENU
-            await asyncio.sleep(1.0)
+            await send_payload_loop(client, selected["id"], selected["name"], header, payload, last, speed)
 
         else:
             console.print("[bold bright_red]❌ INVALID OPTION. CHOOSE 1 OR 2.[/bold bright_red]")
-            await asyncio.sleep(1.0)
+            sline()
 
 # ============================================================
 # 13. MAIN
 # ============================================================
 async def main():
     show_logo()
-    loading_bar("INITIALIZING NADEEM SYSTEM", 0.9)
-    loading_bar("PREPARING WHATSAPP CONNECTION", 0.9)
+    loading_bar("INITIALIZING NADEEM SYSTEM", 0.7)
 
     auth_dir = "./nadeem_auth"
     creds_path = os.path.join(auth_dir, "creds.json")
     already_paired = os.path.isfile(creds_path)
 
-    phone = None
-    if not already_paired:
-        phone = get_phone()
-    else:
-        console.print("[bold bright_green]✅ SAVED SESSION FOUND! CONNECTING...[/bold bright_green]")
-        sline()
-
+    phone = None if already_paired else get_phone()
     client, live_groups = await connect_whatsapp(phone)
     if not client:
         console.print("[bold bright_red]❌ COULD NOT CONNECT.[/bold bright_red]")
         return
 
-    # ✅ CLEAR PAIRING CODE / SOCKET LINK / KEEP TERMINAL OPEN DISPLAY BEFORE MAIN MENU
-    await asyncio.sleep(0.5)
-    clear_screen()
-
     try:
         await main_menu(client, live_groups)
     except KeyboardInterrupt:
-        clear_screen()
         console.print("\n[bold bright_red]⏹ STOPPED BY USER.[/bold bright_red]")
-        dline()
     except Exception as e:
-        log_error(f"MAIN ERROR: {e}")
         console.print(f"[bold bright_red]❌ ERROR: {e}[/bold bright_red]")
-    finally:
-        for t in BG_TASKS:
-            if not t.done():
-                t.cancel()
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        print("\n👋 EXIT.")
+    asyncio.run(main())
