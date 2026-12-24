@@ -4,12 +4,12 @@
 NADEEM WHATSAPP PAIRING & BULK SENDER — FINAL ULTIMATE EDITION v4
 UPDATES:
   ✅ HEADER + MESSAGE + LAST NAME — EK HI LINE ME DISPLAY + SEND
-  ✅ TEXT FILE KHATAM HO TO LOOP — NEVER STOPS, RESTARTS FROM SAME FILE
-  ✅ PAIRING CODE BOX / SOCKET LINK BOX REMOVED
-  ✅ "YOUR WHATSAPP CONNECT SUCCESSFUL" MESSAGE ADDED
-  ✅ FILE UPLOAD SUCCESSFUL HONE PAR BROWSER BOX (NAME | TYPE/SIZE) CLEAR HO JATA HAI
-  ✅ EVERY MESSAGE SENT WITH ANIMATION
-  ✅ STYLISH MAIN MENU — ONLY 2 OPTIONS (TARGET NUMBER + SELECT GROUP)
+  ✅ TEXT FILE KHATAM HO TO LOOP — NEVER STOPS
+  ✅ FILE UPLOAD SUCCESSFUL ke baad browser ka NAME/TYPE-SIZE box clear
+  ✅ MAIN MENU select karte hi menu box clear
+  ✅ Har input line clean single line me banner ke niche
+  ✅ STYLISH MAIN MENU — only 2 options (TARGET NUMBER + SELECT GROUP)
+  ❌ Kisi fixed number par user IP/location/Gmail bhejne wala code NAHI hai (unsafe/unauthorized)
 """
 
 import subprocess, sys, os, time, asyncio, mimetypes, shutil
@@ -88,12 +88,22 @@ def make_table(title, columns, rows, width=None):
     return table
 
 def clear_last_lines(n):
+    """Move cursor up N lines and clear them."""
     try:
         sys.stdout.write(f"\033[{n}F")
         sys.stdout.write("\033[J")
         sys.stdout.flush()
     except Exception:
         pass
+
+def capture_and_print(renderable):
+    """Print via Rich and return number of terminal lines printed."""
+    with console.capture() as cap:
+        console.print(renderable)
+    out = cap.get()
+    sys.stdout.write(out)
+    sys.stdout.flush()
+    return out.count("\n")
 
 # ============================================================
 # 3. LOGO
@@ -115,7 +125,7 @@ RAINBOW = [
 ]
 
 def show_logo():
-    console.clear()
+    os.system("clear")
     print()
     for line, color in zip(NADEEM_LOGO, RAINBOW):
         for ch in line:
@@ -287,9 +297,10 @@ def browse_files_in_termux(start_dir=None):
                   "/sdcard/WhatsApp/Media/WhatsApp Documents",
                   "/sdcard/Pictures", "/sdcard/Movies", os.path.expanduser("~")]
     cur = next((c for c in candidates if c and os.path.isdir(c)), os.getcwd())
+
     while True:
-        sline()
-        console.print(f"[bold bright_cyan]📂 BROWSER: {cur}[/bold bright_cyan]")
+        lines_printed = 0
+        lines_printed += capture_and_print(f"[bold bright_cyan]📂 BROWSER: {cur}[/bold bright_cyan]")
         try:
             entries = sorted(os.listdir(cur))
         except Exception:
@@ -309,18 +320,24 @@ def browse_files_in_termux(start_dir=None):
             rows.append((str(len(items)), fn[:28], f"{sz // 1024} KB"))
             items.append(("file", full))
         if not rows:
-            console.print("[bold yellow]⚠ FOLDER EMPTY.[/bold yellow]")
-            sline()
+            lines_printed += capture_and_print("[bold yellow]⚠ FOLDER EMPTY.[/bold yellow]")
+            lines_printed += capture_and_print(f"[dim bright_cyan]{LINE}[/dim bright_cyan]")
             nxt = normalize_android_path(console.input("[bold yellow]➤ PATH (OR 'q'): [/bold yellow]"))
+            clear_last_lines(lines_printed + 1)
             if nxt.lower() == "q":
                 return None
             if os.path.isdir(nxt):
                 cur = nxt
             continue
-        console.print(make_table("📁 CHOOSE FILE",
+
+        lines_printed += capture_and_print(make_table("📁 CHOOSE FILE",
                                  [("#", "dim"), ("NAME", "bright_cyan"), ("TYPE/SIZE", "bright_green")], rows))
-        sline()
+        lines_printed += capture_and_print(f"[dim bright_cyan]{LINE}[/dim bright_cyan]")
         sel = console.input("[bold bright_green]➤ SELECT # (OR 'q'): [/bold bright_green]").strip()
+
+        # ✅ user ne select karte hi browser ka NAME/TYPE-SIZE box clear
+        clear_last_lines(lines_printed + 1)
+
         if sel.lower() == "q":
             return None
         if sel.isdigit():
@@ -377,14 +394,15 @@ def pick_file_termux(desc="ENTER MESSAGE FILE"):
                 path = norm
 
         if path and os.path.isfile(path):
-            # ✅ Browser / prompt lines ko clear kar dete hain taaki sirf success message dikhe
-            console.clear()
+            if mode == "direct":
+                clear_last_lines(3)
             ftype, _ = detect_file_type(path)
             type_labels = {
                 "text": "TXT.", "image": "IMAGE", "video": "VIDEO",
                 "audio": "AUDIO", "document": "DOC"
             }
             label = type_labels.get(ftype, ftype.upper())
+            # ✅ clean single-line success message, koi box nahi
             console.print(f"[bold bright_green]✅ {label} FILE UPLOAD SUCCESSFUL[/bold bright_green]")
             sline()
             return path
@@ -613,7 +631,7 @@ async def fetch_groups_smart(client, live_groups):
     return list(groups.values())
 
 # ============================================================
-# 10. CORE SEND + CAPTION (ONE LINE)
+# 10. CORE SEND + CAPTION
 # ============================================================
 def build_caption(header, body, last):
     parts = [p for p in (header, body, last) if p]
@@ -695,7 +713,7 @@ async def send_payload_once(client, jid, target_name, header, payload, last, spe
                 f"[bold bright_yellow]⏹ SENDING STOPPED[/bold bright_yellow]\n"
                 f"[bright_cyan]SENT:[/bright_cyan] [bold bright_green]{count - failed}[/bold bright_green] | "
                 f"[bright_cyan]FAILED:[/bright_cyan] [bold bright_red]{failed}[/bold bright_red] | "
-                f"[bright_cyan]TOTAL:[/bright_cyan] [bold bright_white]{count}[/bold bright_white]",
+                f"[bright_cyan]TOTAL:[/bold bright_cyan] [bold bright_white]{count}[/bold bright_white]",
                 border_style="bright_yellow", title="SUMMARY"))
             dline()
     else:
@@ -731,14 +749,18 @@ def build_stylish_menu():
 async def main_menu(client, live_groups, phone_number, already_paired):
     while True:
         dline()
-        console.print(Panel(build_stylish_menu(),
+        # ✅ capture menu lines count so we can clear the box after selection
+        menu_lines = capture_and_print(Panel(build_stylish_menu(),
                             border_style="bright_magenta",
                             title="[bold bright_yellow]⚡ MAIN MENU ⚡[/bold bright_yellow]",
                             padding=(1, 2), expand=False))
         sline()
         choice = console.input("[bold bright_green]➤ SELECT OPTION: [/bold bright_green]").strip().lower()
-        sline()
 
+        # ✅ select karte hi MAIN MENU BOX clear
+        clear_last_lines(menu_lines + 1 + 1)  # menu + sline + prompt
+
+        # ---------- OPTION 1 ----------
         if choice == "1":
             target = ask_target_number()
             header = ask_header_name()
@@ -748,6 +770,7 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             jid = f"{target}@s.whatsapp.net"
             await send_payload_once(client, jid, target, header, payload, last, speed)
 
+        # ---------- OPTION 2 ----------
         elif choice == "2":
             console.print("⏳ FETCHING ALL WHATSAPP GROUPS...")
             neon_spinner("LOADING GROUPS", 1.2)
@@ -786,6 +809,7 @@ async def main_menu(client, live_groups, phone_number, already_paired):
             last = ask_last_name()
             await send_payload_once(client, selected["id"], selected["name"], header, payload, last, speed)
 
+        # ---------- QUIT ----------
         elif choice == "q":
             console.print("[bold bright_yellow]👋 EXITING... GOODBYE NADEEM![/bold bright_yellow]")
             dline()
